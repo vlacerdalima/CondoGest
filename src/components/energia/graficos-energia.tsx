@@ -54,7 +54,7 @@ export interface LinhaConsumo {
 
 function corStatus(l: Pick<LinhaConsumo, "status" | "severidade">) {
   if (l.status === "queda") return "var(--chart-axis)";
-  return l.severidade === "critico" ? "var(--critical)" : "var(--warn)";
+  return l.severidade === "critico" ? "var(--critical)" : "var(--energy-mark)";
 }
 
 export function GraficoConsumo({
@@ -81,7 +81,7 @@ export function GraficoConsumo({
     { rotulo: nomeSerie, cor, forma: "linha" },
     ...(temFaixa ? [{ rotulo: "Faixa normal esperada", cor: "var(--chart-axis)", forma: "faixa" as const }] : []),
     ...(linhaDeBase ? [{ rotulo: "Linha de base (12 meses)", cor: "var(--muted)", forma: "tracejado" as const }] : []),
-    ...(temAlta ? [{ rotulo: "Acima do normal", cor: "var(--warn)", forma: "ponto" as const }] : []),
+    ...(temAlta ? [{ rotulo: "Acima do normal", cor: "var(--energy-mark)", forma: "ponto" as const }] : []),
     ...(temQueda ? [{ rotulo: "Abaixo do normal", cor: "var(--chart-axis)", forma: "ponto" as const }] : []),
   ];
   const tabela: TabelaDados = {
@@ -104,7 +104,7 @@ export function GraficoConsumo({
   return (
     <QuadroGrafico altura={280} legenda={legenda} tabela={tabela} rotulo={`${nomeSerie} por mês, em ${unidade}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={linhas} margin={MARGEM}>
+        <ComposedChart data={linhas} margin={{ ...MARGEM, top: 20, right: 14 }}>
           <CartesianGrid {...GRADE} />
           <XAxis dataKey="rotulo" {...EIXO} interval="preserveStartEnd" minTickGap={18} />
           <YAxis
@@ -168,9 +168,20 @@ export function GraficoConsumo({
             activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: cor }}
             dot={(props: { cx?: number; cy?: number; payload?: LinhaConsumo; index?: number }) => {
               const { cx, cy, payload, index } = props;
-              if (!payload?.status || cx === undefined || cy === undefined) return <g key={`d-${index}`} />;
+              const ultimo = index === linhas.length - 1;
+              if (cx === undefined || cy === undefined || (!payload?.status && !ultimo)) return <g key={`d-${index}`} />;
               return (
-                <circle key={`d-${index}`} cx={cx} cy={cy} r={5.5} fill={corStatus(payload)} stroke="var(--surface)" strokeWidth={2} />
+                <g key={`d-${index}`}>
+                  {payload?.status && (
+                    <circle cx={cx} cy={cy} r={5.5} fill={corStatus(payload)} stroke="var(--surface)" strokeWidth={2} />
+                  )}
+                  {/* Valor do último mês, direto no gráfico */}
+                  {ultimo && payload && (
+                    <text x={cx + 10} y={cy - 11} textAnchor="end" fontSize={11} fontWeight={800} style={{ fill: "var(--foreground)" }}>
+                      {fmt(payload.valor)}
+                    </text>
+                  )}
+                </g>
               );
             }}
           />

@@ -185,7 +185,7 @@ export function QuadroGrafico({
             <button
               type="button"
               onClick={() => setVerTabela((v) => !v)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
               aria-pressed={verTabela}
             >
               {verTabela ? <BarChart3 className="size-4" aria-hidden /> : <Table2 className="size-4" aria-hidden />}

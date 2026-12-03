@@ -169,7 +169,7 @@ export function FalaAssembleia({ condominioId }: { condominioId: string }) {
                   <ul className="mt-[0.9em] flex flex-col gap-[0.45em] text-[0.95em] text-foreground">
                     {fala.slide.bullets.map((b) => (
                       <li key={b} className="flex gap-[0.5em]">
-                        <span className="mt-[0.45em] size-[0.45em] shrink-0 rounded-full bg-energy" aria-hidden />
+                        <span className="mt-[0.45em] size-[0.45em] shrink-0 rounded-full bg-energy-mark" aria-hidden />
                         <span>{b}</span>
                       </li>
                     ))}

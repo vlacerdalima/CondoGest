@@ -1,8 +1,8 @@
 "use client";
 
-import { BookOpen, HelpCircle } from "lucide-react";
+import { BookOpen, ChevronDown, HelpCircle } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 /** Termos inevitáveis, em linguagem de síndico */
@@ -106,13 +106,16 @@ export function CardGlossario({ termos }: { termos?: ChaveGlossario[] }) {
   const chaves = termos ?? (Object.keys(GLOSSARIO) as ChaveGlossario[]);
   return (
     <Card>
-      <CardHeader
-        icone={<BookOpen className="size-5" aria-hidden />}
-        titulo="Glossário rápido"
-        descricao="Os poucos termos técnicos que aparecem nesta tela, em uma frase."
-      />
-      <CardContent>
-        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-4 focus-visible:outline-2 focus-visible:outline-primary sm:px-6 [&::-webkit-details-marker]:hidden">
+          <BookOpen className="size-5 shrink-0 text-foreground" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold text-foreground">Glossário rápido</span>
+            <span className="block text-[0.8125rem] text-muted">Os poucos termos técnicos que aparecem nesta tela, em uma frase.</span>
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <dl className="grid gap-x-8 gap-y-4 border-t border-border p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
           {chaves.map((k) => (
             <div key={k}>
               <dt className="text-sm font-semibold text-foreground">{GLOSSARIO[k].termo}</dt>
@@ -120,7 +123,7 @@ export function CardGlossario({ termos }: { termos?: ChaveGlossario[] }) {
             </div>
           ))}
         </dl>
-      </CardContent>
+      </details>
     </Card>
   );
 }

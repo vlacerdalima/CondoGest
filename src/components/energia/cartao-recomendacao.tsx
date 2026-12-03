@@ -1,21 +1,26 @@
 "use client";
 
-import { ChevronRight, LineChart, MessageSquareQuote, Presentation } from "lucide-react";
+import { ChevronDown, ChevronRight, LineChart, MessageSquareQuote, Presentation, ReceiptText } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import type { RecomendacaoEnergia } from "@/lib/analise/energia";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { formatarNumero } from "@/lib/formatacao";
 import { cn } from "@/lib/utils";
-import { faixaKwh, faixaMeses, faixaReais } from "./formato";
+import { faixaKwh, faixaMeses, faixaReais, reais } from "./formato";
 import { Termo } from "./glossario";
 
 const ESFORCO = { baixo: "Esforço baixo", medio: "Esforço médio", alto: "Esforço alto" } as const;
 
-function Linha({ rotulo, children }: { rotulo: React.ReactNode; children: React.ReactNode }) {
+const SUMARIO =
+  "flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3.5 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden";
+
+function Dado({ rotulo, children }: { rotulo: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{rotulo}</dt>
-      <dd className="tabular mt-0.5 text-sm font-medium text-foreground">{children}</dd>
+      <dd className="mt-0.5 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -26,108 +31,176 @@ function efeitoNoConsumo(rec: RecomendacaoEnergia) {
   return "Não muda o consumo: reduz o valor pago";
 }
 
-export function CartaoRecomendacao({
+const COLUNAS = "xl:grid xl:grid-cols-[minmax(0,1fr)_16rem_13.5rem_1.25rem] xl:items-center xl:gap-6";
+
+/** Barra mín–máx na escala comum a todas as ações */
+function BarraFaixa({ rec, escala }: { rec: RecomendacaoEnergia; escala: number }) {
+  const { min, max } = rec.economiaMensalReais;
+  const inicio = (min / escala) * 100;
+  const largura = Math.max(2, ((max - min) / escala) * 100);
+  return (
+    <span
+      role="img"
+      aria-label={`Faixa de ${faixaReais(rec.economiaMensalReais)} por mês, na escala de R$ 0 a ${reais(escala)}`}
+      className="relative block h-3 w-full overflow-hidden rounded-full bg-surface-2"
+    >
+      <span className="absolute inset-y-0 left-0 bg-energy-strong/30" style={{ width: `${inicio}%` }} />
+      <span className="absolute inset-y-0 rounded-[3px] bg-[#d99a12]" style={{ left: `${Math.min(inicio, 100 - largura)}%`, width: `${largura}%` }} />
+    </span>
+  );
+}
+
+function Recomendacao({
   rec,
+  aberta,
+  escala,
+  onAlternar,
   onSimular,
   hrefAssembleia,
-  className,
 }: {
   rec: RecomendacaoEnergia;
-  onSimular?: (rec: RecomendacaoEnergia) => void;
-  hrefAssembleia?: string;
-  className?: string;
+  aberta: boolean;
+  escala: number;
+  onAlternar: () => void;
+  onSimular: (id: string) => void;
+  hrefAssembleia: string;
 }) {
   const anual = { min: rec.economiaMensalReais.min * 12, max: rec.economiaMensalReais.max * 12 };
   const semInvestimento = !rec.investimentoReais || rec.investimentoReais.max <= 0;
+  const detalhes = `detalhes-${rec.id}`;
   return (
-    <article
-      className={cn(
-        "flex flex-col overflow-hidden rounded-xl border bg-surface",
-        rec.prioridade === 1 ? "border-energy-strong/70 shadow-[0_0_0_1px_var(--energy-soft)]" : "border-border",
-        className,
-      )}
-      aria-labelledby={`rec-${rec.id}`}
-    >
-      <header className="flex flex-col gap-2 p-4 pb-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={cn(
-              "inline-flex h-6 items-center rounded-full px-2 text-xs font-bold",
-              rec.prioridade === 1 ? "bg-energy-strong text-[#2b1d00]" : "bg-surface-2 text-foreground",
-            )}
-          >
-            Prioridade {rec.prioridade}
+    <li className="border-t border-border first:border-t-0">
+      <h3>
+        <button
+          type="button"
+          onClick={onAlternar}
+          aria-expanded={aberta}
+          aria-controls={detalhes}
+          className={cn(
+            "relative flex w-full flex-col gap-2.5 px-4 py-4 text-left hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6",
+            COLUNAS,
+          )}
+        >
+          <span className="flex min-w-0 flex-col gap-2 pr-7 xl:pr-0">
+            <span className="flex flex-wrap gap-1.5">
+              <Badge className={rec.prioridade === 1 ? "bg-energy-strong text-[#231a00]" : undefined}>Prioridade {rec.prioridade}</Badge>
+              <Badge>{ESFORCO[rec.esforco]}</Badge>
+              {rec.ucApelido && <Badge tom="primario">{rec.ucApelido.replace(/^.*—\s*/, "")}</Badge>}
+            </span>
+            <span className="text-[0.9375rem] leading-snug font-bold text-foreground">{rec.titulo}</span>
           </span>
-          <Badge>{ESFORCO[rec.esforco]}</Badge>
-          {rec.ucApelido && <Badge tom="primario">{rec.ucApelido.replace(/^.*—\s*/, "")}</Badge>}
-        </div>
-        <h3 id={`rec-${rec.id}`} className="text-base leading-snug font-semibold text-foreground">
-          {rec.titulo}
-        </h3>
-        <p className="text-sm text-muted">{rec.descricao}</p>
-      </header>
+          <span className="order-last xl:order-none">
+            <BarraFaixa rec={rec} escala={escala} />
+          </span>
+          <span className="flex flex-col xl:items-end">
+            <span className="text-lg font-extrabold tracking-[-0.015em] whitespace-nowrap text-foreground">
+              {faixaReais(rec.economiaMensalReais)}
+              <span className="text-xs font-medium tracking-normal text-muted"> /mês</span>
+            </span>
+            <span className="text-xs font-normal text-muted">{faixaReais(anual)} por ano</span>
+          </span>
+          <ChevronDown
+            className={cn("absolute top-4 right-4 size-4 text-muted transition-transform xl:static", aberta && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+      </h3>
 
-      <div className="mx-4 rounded-lg bg-energy-soft/60 px-4 py-3">
-        <p className="text-xs font-medium text-muted">Economia estimada</p>
-        <p className="text-2xl font-bold tracking-tight text-foreground">
-          {faixaReais(rec.economiaMensalReais)}
-          <span className="text-sm font-medium text-muted"> /mês</span>
-        </p>
-        <p className="text-xs text-muted">{faixaReais(anual)} por ano</p>
-      </div>
+      {aberta && (
+        <div id={detalhes} className="flex flex-col gap-4 px-4 pt-1 pb-5 sm:px-6">
+          <p className="max-w-[84ch] text-sm text-muted">{rec.descricao}</p>
+          <dl className="grid grid-cols-2 gap-3.5 rounded-[10px] bg-energy-soft p-3.5 lg:grid-cols-4">
+            <Dado rotulo="Consumo (kWh)">{efeitoNoConsumo(rec)}</Dado>
+            <Dado rotulo="Investimento">{semInvestimento ? "Sem investimento" : faixaReais(rec.investimentoReais!)}</Dado>
+            <Dado rotulo={<Termo id="payback">Retorno</Termo>}>{rec.paybackMeses ? faixaMeses(rec.paybackMeses) : "Imediato"}</Dado>
+            <Dado rotulo="Quando aparece na conta">{rec.prazo}</Dado>
+          </dl>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4">
-        <Linha rotulo="Consumo (kWh)">{efeitoNoConsumo(rec)}</Linha>
-        <Linha rotulo="Investimento">{semInvestimento ? "Sem investimento" : faixaReais(rec.investimentoReais!)}</Linha>
-        <Linha rotulo={<Termo id="payback">Retorno</Termo>}>{rec.paybackMeses ? faixaMeses(rec.paybackMeses) : "Imediato"}</Linha>
-        <Linha rotulo="Quando aparece na conta">{rec.prazo}</Linha>
-      </dl>
-
-      <div className="flex flex-col gap-2 px-4 pb-4">
-        <details className="group rounded-lg border border-border" open={rec.prioridade === 1}>
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium text-foreground marker:hidden focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-            <MessageSquareQuote className="size-4 text-energy" aria-hidden />
-            Explicação em 1 minuto
-            <ChevronRight className="ml-auto size-4 text-muted transition-transform group-open:rotate-90" aria-hidden />
-          </summary>
-          <p className="px-3 pb-3 text-sm leading-relaxed text-foreground">{rec.explicacao}</p>
-        </details>
-        <details className="group rounded-lg border border-border">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-            Premissas e conta ({rec.premissas.length + 1})
-            <ChevronRight className="ml-auto size-4 text-muted transition-transform group-open:rotate-90" aria-hidden />
-          </summary>
-          <div className="px-3 pb-3">
-            <p className="mb-2 rounded-md bg-surface-2 px-2.5 py-1.5 text-xs text-foreground">
-              <span className="font-semibold">A conta: </span>
-              {rec.calculo}.
-            </p>
-            <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted">
-              {rec.premissas.map((p, i) => (
-                <li key={i}>{p}</li>
-              ))}
-            </ol>
+          <div className="flex flex-col gap-2">
+            <details className="group rounded-lg border border-border" open={rec.prioridade === 1}>
+              <summary className={SUMARIO}>
+                <MessageSquareQuote className="size-4 shrink-0 text-energy" aria-hidden />
+                Explicação em 1 minuto
+                <ChevronDown className="ml-auto size-4 text-muted transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <p className="max-w-[80ch] px-3.5 pb-3.5 text-sm leading-relaxed text-foreground">{rec.explicacao}</p>
+            </details>
+            <details className="group rounded-lg border border-border">
+              <summary className={SUMARIO}>
+                <ReceiptText className="size-4 shrink-0 text-energy" aria-hidden />
+                Premissas e conta ({rec.premissas.length + 1})
+                <ChevronDown className="ml-auto size-4 text-muted transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="px-3.5 pb-3.5">
+                <p className="mb-2 rounded-md bg-surface-2 px-2.5 py-1.5 text-[0.8125rem] text-foreground">
+                  <span className="font-semibold">A conta: </span>
+                  {rec.calculo}.
+                </p>
+                <ol className="max-w-[90ch] list-decimal space-y-1.5 pl-4 text-[0.8125rem] leading-relaxed text-muted">
+                  {rec.premissas.map((p, i) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ol>
+              </div>
+            </details>
           </div>
-        </details>
-      </div>
 
-      {(onSimular || hrefAssembleia) && (
-        <footer className="mt-auto flex flex-wrap gap-2 border-t border-border px-4 py-3">
-          {onSimular && (
-            <Button variante="contorno" tamanho="sm" onClick={() => onSimular(rec)}>
+          <div className="flex flex-wrap gap-2">
+            <Button variante="contorno" className="h-11" onClick={() => onSimular(rec.id)}>
               <LineChart aria-hidden />
               Comprovar antes/depois
             </Button>
-          )}
-          {hrefAssembleia && (
-            <ButtonLink variante="fantasma" tamanho="sm" href={hrefAssembleia}>
+            <ButtonLink variante="fantasma" className="h-11" href={`${hrefAssembleia}?acao=${encodeURIComponent(rec.id)}`}>
               <Presentation aria-hidden />
               Levar à assembleia
             </ButtonLink>
-          )}
-        </footer>
+          </div>
+        </div>
       )}
-    </article>
+    </li>
+  );
+}
+
+/** Recomendações em lista expansível, comparáveis na mesma escala */
+export function ListaRecomendacoes({
+  recomendacoes,
+  onSimular,
+  hrefAssembleia,
+}: {
+  recomendacoes: RecomendacaoEnergia[];
+  onSimular: (id: string) => void;
+  hrefAssembleia: string;
+}) {
+  // undefined = ainda não mexeu: a primeira fica aberta; null = todas fechadas
+  const [escolhida, setEscolhida] = useState<string | null>();
+  const abertaId = escolhida === undefined ? recomendacoes[0]?.id : escolhida;
+  const escala = Math.max(1, ...recomendacoes.map((r) => r.economiaMensalReais.max));
+  return (
+    <div className="rounded-xl border border-border bg-surface shadow-[0_1px_2px_rgba(15,31,29,0.04)]">
+      <div className={cn("hidden border-b border-border px-6 py-3 text-xs text-muted", COLUNAS)} aria-hidden>
+        <span>Ação, em ordem de prioridade</span>
+        <span className="flex justify-between">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i}>{i === 0 ? "R$ 0" : formatarNumero(Math.round((escala * i) / 3))}</span>
+          ))}
+        </span>
+        <span className="text-right">Economia estimada</span>
+        <span />
+      </div>
+      <ul>
+        {recomendacoes.map((r) => (
+          <Recomendacao
+            key={r.id}
+            rec={r}
+            escala={escala}
+            aberta={r.id === abertaId}
+            onAlternar={() => setEscolhida(r.id === abertaId ? null : r.id)}
+            onSimular={onSimular}
+            hrefAssembleia={hrefAssembleia}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock, FlaskConical, HelpCircle, Ruler, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock, FlaskConical, HelpCircle, Ruler, XCircle, type LucideIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import {
   Area,
@@ -15,7 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { estiloCampo, Rotulo } from "@/components/ui/page-header";
 import {
   comprovarAcao,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/analise/energia";
 import { formatarCompetencia, formatarCompetenciaLonga, formatarMoeda, formatarNumero, formatarNumero1 } from "@/lib/formatacao";
 import { faixaReais, pct, reais, reaisCompacto } from "./formato";
+import { cn } from "@/lib/utils";
 import { CaixaTooltip, conteudoTooltip, EIXO, escalaBonita, GRADE, QuadroGrafico, type ItemLegenda, type LinhaTooltip } from "./graficos-base";
 
 const VEREDITOS: Record<Veredito, { rotulo: string; tom: "ok" | "atencao" | "critico" | "neutro"; icone: LucideIcon }> = {
@@ -51,7 +52,9 @@ export function Comprovacao({
   selecionadaId,
   onSelecionar,
   cor,
+  className,
 }: {
+  className?: string;
   analise: AnaliseEnergiaCondominio;
   recomendacoes: RecomendacaoEnergia[];
   selecionadaId?: string;
@@ -104,12 +107,16 @@ export function Comprovacao({
   const veredito = resultado.medicao ? VEREDITOS[resultado.medicao.veredito] : null;
 
   return (
-    <Card id="comprovacao" className="scroll-mt-6">
-      <CardHeader
-        icone={<Ruler className="size-5" aria-hidden />}
-        titulo="Comprovação antes/depois"
-        descricao="Escolha a ação e quando ela foi feita. Sem data, mostramos a simulação — e o método já fica pronto para medir depois."
-      />
+    <section id="comprovacao" aria-labelledby="titulo-comprovacao" className={cn("flex flex-col gap-4", className)}>
+      <div>
+        <h2 id="titulo-comprovacao" className="text-[1.375rem] font-extrabold tracking-[-0.015em] text-foreground sm:text-2xl">
+          Comprovação antes/depois
+        </h2>
+        <p className="max-w-[68ch] text-sm text-muted">
+          Escolha a ação e quando ela foi feita. Sem data, mostramos a simulação — e o método já fica pronto para medir depois.
+        </p>
+      </div>
+      <Card>
       <CardContent className="flex flex-col gap-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -142,7 +149,7 @@ export function Comprovacao({
           </div>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {resultado.modo === "simulacao" ? (
@@ -254,28 +261,28 @@ export function Comprovacao({
 
           <div className="flex flex-col gap-4">
             {resultado.simulacao && (
-              <div className="rounded-xl border border-energy-strong/50 bg-energy-soft/40 p-4">
-                <p className="text-sm text-muted">Se a ação for feita agora</p>
+              <div className="rounded-xl bg-energy-soft p-4">
+                <p className="text-sm font-bold text-foreground">Se a ação for feita agora</p>
                 <dl className="mt-2 grid grid-cols-2 gap-3">
                   <div>
                     <dt className="text-xs text-muted">Esperado sem a ação</dt>
-                    <dd className="tabular text-lg font-semibold text-foreground">{fmt(resultado.simulacao.esperadoMedio)}</dd>
+                    <dd className="text-[0.9375rem] font-bold text-foreground">{fmt(resultado.simulacao.esperadoMedio)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted">Com a ação</dt>
-                    <dd className="tabular text-lg font-semibold text-foreground">
+                    <dd className="text-[0.9375rem] font-bold text-foreground">
                       {faixaMetrica(resultado.simulacao.comAcao.min, resultado.simulacao.comAcao.max)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted">Redução</dt>
-                    <dd className="tabular text-lg font-semibold text-foreground">
+                    <dd className="text-[0.9375rem] font-bold text-foreground">
                       {pct(resultado.simulacao.reducaoPercentual.min, 1)} – {pct(resultado.simulacao.reducaoPercentual.max, 1)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted">Economia</dt>
-                    <dd className="tabular text-lg font-semibold text-foreground">{faixaReais(resultado.simulacao.economiaReais)}/mês</dd>
+                    <dd className="text-[0.9375rem] font-bold text-foreground">{faixaReais(resultado.simulacao.economiaReais)}/mês</dd>
                   </div>
                 </dl>
                 <p className="mt-3 text-sm text-foreground">{resultado.simulacao.texto}</p>
@@ -293,13 +300,13 @@ export function Comprovacao({
                       <dt className="text-xs text-muted">
                         {resultado.medicao.economiaMedia >= 0 ? "Economia média" : "Acima do esperado (média)"}
                       </dt>
-                      <dd className="tabular text-lg font-semibold text-foreground">
+                      <dd className="text-[0.9375rem] font-bold text-foreground">
                         {fmt(Math.abs(resultado.medicao.economiaMedia))} ({pct(Math.abs(resultado.medicao.economiaPercentual), 1)})
                       </dd>
                     </div>
                     <div>
                       <dt className="text-xs text-muted">{resultado.medicao.economiaReaisMes >= 0 ? "Em reais" : "Custo a mais"}</dt>
-                      <dd className="tabular text-lg font-semibold text-foreground">
+                      <dd className="text-[0.9375rem] font-bold text-foreground">
                         {reais(Math.abs(resultado.medicao.economiaReaisMes))}/mês
                       </dd>
                     </div>
@@ -308,7 +315,7 @@ export function Comprovacao({
                         {resultado.medicao.economiaReaisTotal >= 0 ? "Economia total" : "Gasto a mais no total"} desde a ação (
                         {resultado.mesesDepois.length} {resultado.mesesDepois.length === 1 ? "mês" : "meses"})
                       </dt>
-                      <dd className="tabular text-lg font-semibold text-foreground">
+                      <dd className="text-[0.9375rem] font-bold text-foreground">
                         {formatarMoeda(Math.abs(resultado.medicao.economiaReaisTotal))}
                       </dd>
                     </div>
@@ -330,23 +337,28 @@ export function Comprovacao({
           </div>
         </div>
 
-        <div className="rounded-xl bg-surface-2/70 p-4">
-          <p className="mb-2 text-sm font-semibold text-foreground">Regra de comparação (a mesma antes e depois)</p>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-            {resultado.regra.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ol>
-          {base && (
-            <p className="mt-3 text-sm text-foreground">
+        {base && (
+            <p className="text-sm text-foreground">
               Linha de base: <strong className="tabular">{fmt(base.valor)}</strong>, média de {base.meses.length}{" "}
               {base.meses.length === 1 ? "mês" : "meses"} ({formatarCompetencia(base.inicio)} a {formatarCompetencia(base.fim)})
               {resultado.definicao.ajusta && <>, com {formatarNumero(base.ocupacaoMedia)} unidades ocupadas em média</>}. Variação
               normal: ±{pct(Math.max(base.variacaoNormal, 0.03), 1)}.
             </p>
           )}
-        </div>
+        <details className="group rounded-lg border border-border">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3.5 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <Ruler className="size-4 shrink-0 text-energy" aria-hidden />
+            Regra de comparação (a mesma antes e depois)
+            <ChevronDown className="ml-auto size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <ol className="list-decimal space-y-1 pr-3.5 pb-3.5 pl-8 text-sm text-muted">
+            {resultado.regra.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ol>
+        </details>
       </CardContent>
-    </Card>
+      </Card>
+    </section>
   );
 }

@@ -10,8 +10,8 @@ const VARIANTES: Record<Variante, string> = {
   secundaria: "bg-surface-2 text-foreground hover:bg-border",
   contorno: "border border-border-strong bg-surface text-foreground hover:bg-surface-2",
   fantasma: "text-muted hover:bg-surface-2 hover:text-foreground",
-  energia: "bg-energy-strong text-[#2b1d00] hover:brightness-95",
-  perigo: "bg-critical text-white hover:brightness-95",
+  energia: "bg-energy-strong text-[#231a00] hover:brightness-95",
+  perigo: "bg-critical text-surface hover:brightness-95",
 };
 
 const TAMANHOS: Record<Tamanho, string> = {
@@ -23,7 +23,7 @@ const TAMANHOS: Record<Tamanho, string> = {
 
 export function estiloBotao(variante: Variante = "primaria", tamanho: Tamanho = "md", className?: string) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors",
+    "inline-flex shrink-0 items-center justify-center rounded-lg font-semibold whitespace-nowrap transition-colors",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
     "disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
     VARIANTES[variante],

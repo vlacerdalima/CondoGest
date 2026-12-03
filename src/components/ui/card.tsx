@@ -16,20 +16,22 @@ export function CardHeader({
   acoes,
   className,
   icone,
+  nivel: Titulo = "h2",
 }: {
   titulo: ReactNode;
   descricao?: ReactNode;
   acoes?: ReactNode;
   icone?: ReactNode;
   className?: string;
+  nivel?: "h2" | "h3";
 }) {
   return (
-    <header className={cn("flex flex-wrap items-start justify-between gap-3 px-5 pt-5", className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <header className={cn("flex flex-wrap items-start justify-between gap-3 px-4 pt-5 sm:px-6 sm:pt-6", className)}>
+      <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-3">
         {icone && <div className="mt-0.5 shrink-0 text-muted">{icone}</div>}
         <div className="min-w-0">
-          <h2 className="text-[0.95rem] font-semibold text-foreground">{titulo}</h2>
-          {descricao && <p className="mt-0.5 text-sm text-muted">{descricao}</p>}
+          <Titulo className="text-[1.05rem] leading-snug font-bold text-foreground">{titulo}</Titulo>
+          {descricao && <p className="mt-0.5 text-[0.8125rem] text-muted">{descricao}</p>}
         </div>
       </div>
       {acoes && <div className="flex shrink-0 items-center gap-2">{acoes}</div>}
@@ -38,9 +40,9 @@ export function CardHeader({
 }
 
 export function CardContent({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("p-5", className)} {...props} />;
+  return <div className={cn("p-4 sm:p-6", className)} {...props} />;
 }
 
 export function CardFooter({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("border-t border-border px-5 py-3 text-sm text-muted", className)} {...props} />;
+  return <div className={cn("border-t border-border px-4 py-3 text-sm text-muted sm:px-6", className)} {...props} />;
 }

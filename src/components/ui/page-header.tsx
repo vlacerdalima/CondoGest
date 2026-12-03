@@ -18,7 +18,7 @@ export function PageHeader({
     <div className={cn("flex flex-wrap items-end justify-between gap-4 pb-6", className)}>
       <div className="min-w-0">
         {sobretitulo && <div className="mb-1 text-sm font-medium text-muted">{sobretitulo}</div>}
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[1.7rem]">{titulo}</h1>
+        <h1 className="text-[1.75rem] leading-[1.15] font-extrabold tracking-[-0.025em] text-foreground sm:text-4xl">{titulo}</h1>
         {descricao && <p className="mt-1 max-w-3xl text-[0.95rem] text-muted">{descricao}</p>}
       </div>
       {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}

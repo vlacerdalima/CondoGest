@@ -19,7 +19,7 @@ export function Badge({ tom = "neutro", className, ...props }: ComponentProps<"s
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap [&_svg]:size-3.5",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap [&_svg]:size-3.5",
         TONS[tom],
         className,
       )}

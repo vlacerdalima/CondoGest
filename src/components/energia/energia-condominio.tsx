@@ -9,6 +9,7 @@ import {
   Gauge,
   Info,
   Lightbulb,
+  PlugZap,
   Presentation,
   Receipt,
   Scale,
@@ -18,9 +19,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Variacao } from "@/components/gestao/variacao";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, PageHeader } from "@/components/ui/page-header";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/page-header";
 import { Stat } from "@/components/ui/stat";
 import {
   analisarCondominio,
@@ -34,6 +37,8 @@ import {
   type AnaliseUc,
   type PontoAvaliado,
   type PontoSerie,
+  type RecomendacaoEnergia,
+  type ResumoBandeiras,
 } from "@/lib/analise/energia";
 import { obterCondominio } from "@/lib/dados";
 import { somarMeses } from "@/lib/dados/referencia";
@@ -41,14 +46,13 @@ import { useContas } from "@/lib/dados/store";
 import {
   formatarCompetencia,
   formatarKw,
-  formatarKwhDia,
   formatarMoeda,
   formatarNumero,
   formatarNumero1,
   formatarTarifa,
 } from "@/lib/formatacao";
 import { cn } from "@/lib/utils";
-import { CartaoRecomendacao } from "./cartao-recomendacao";
+import { ListaRecomendacoes } from "./cartao-recomendacao";
 import { Comprovacao } from "./comprovacao";
 import { corSerie, faixaReais, pct, reais } from "./formato";
 import { CardGlossario, Termo } from "./glossario";
@@ -112,7 +116,7 @@ function SeletorUc({
     ...ucs.map((u) => ({ id: u.uc.id, titulo: u.uc.apelido, sub: u.descricao, cor: corDaUc(u.uc.id) })),
   ];
   return (
-    <div role="radiogroup" aria-label="Conta de energia" className="flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label="Conta de energia" className="flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1">
       {opcoes.map((o) => {
         const ativo = valor === o.id;
         return (
@@ -123,14 +127,14 @@ function SeletorUc({
             aria-checked={ativo}
             onClick={() => onChange(o.id)}
             className={cn(
-              "flex min-w-0 items-center gap-2.5 rounded-xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-              ativo ? "border-primary bg-primary-soft/60" : "border-border bg-surface hover:bg-surface-2",
+              "flex min-h-11 flex-[1_0_auto] items-center gap-2.5 rounded-lg px-3.5 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+              ativo ? "bg-surface shadow-[inset_0_0_0_1px_var(--primary)]" : "hover:bg-surface/60",
             )}
           >
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.cor }} aria-hidden />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-foreground">{o.titulo}</span>
-              <span className="block truncate text-xs text-muted">{o.sub}</span>
+            <span className="whitespace-nowrap">
+              <span className="block text-[0.8125rem] font-bold text-foreground">{o.titulo}</span>
+              <span className="block text-[0.6875rem] text-muted">{o.sub}</span>
             </span>
           </button>
         );
@@ -143,7 +147,7 @@ function Medidor({ usado, total }: { usado: number; total: number }) {
   const parte = total > 0 ? Math.min(1, usado / total) : 0;
   return (
     <div className="mt-1 h-2 w-full rounded-full bg-energy-soft" role="img" aria-label={`${pct(parte)} da demanda contratada usada no pico`}>
-      <div className="h-full rounded-full bg-energy" style={{ width: `${parte * 100}%` }} />
+      <div className="h-full rounded-full bg-energy-mark" style={{ width: `${parte * 100}%` }} />
     </div>
   );
 }
@@ -157,11 +161,308 @@ function Secao({ id, titulo, descricao, icone, children, acoes }: {
   acoes?: React.ReactNode;
 }) {
   return (
-    <Card id={id} className="scroll-mt-6">
-      <CardHeader titulo={titulo} descricao={descricao} icone={icone} acoes={acoes} />
+    <Card id={id} className="min-w-0">
+      <CardHeader nivel="h3" titulo={titulo} descricao={descricao} icone={icone} acoes={acoes} />
       <CardContent>{children}</CardContent>
     </Card>
   );
+}
+
+/** Margem para o título não ficar atrás da barra fixa (conta + atalhos) */
+const ALVO = "scroll-mt-48 lg:scroll-mt-36";
+
+function Bloco({ id, titulo, descricao, children }: { id: string; titulo: string; descricao: string; children: React.ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`titulo-${id}`} className={cn("flex flex-col gap-4", ALVO)}>
+      <div>
+        <h2 id={`titulo-${id}`} className="text-[1.375rem] font-extrabold tracking-[-0.015em] text-foreground sm:text-2xl">
+          {titulo}
+        </h2>
+        <p className="max-w-[68ch] text-sm text-muted">{descricao}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function prazoNaConta(prazo: string) {
+  if (/^imediato/i.test(prazo)) return "Aparece de imediato";
+  const texto = prazo.charAt(0).toLowerCase() + prazo.slice(1);
+  return /^(na|no|em) /.test(texto) ? `Aparece ${texto}` : `Aparece em ${texto}`;
+}
+
+/** Bloco escuro de abertura: quanto dá para economizar e qual é a primeira ação */
+function DestaqueEconomia({
+  economia,
+  recomendacoes,
+}: {
+  economia: { min: number; max: number };
+  recomendacoes: RecomendacaoEnergia[];
+}) {
+  const primeira = recomendacoes[0];
+  const parteMinima = economia.max > 0 ? Math.min(100, (economia.min / economia.max) * 100) : 0;
+  const semInvestimento = !primeira.investimentoReais || primeira.investimentoReais.max <= 0;
+  return (
+    <section
+      aria-label="Economia potencial"
+      className="flex flex-col gap-6 rounded-2xl border border-hero-border bg-hero p-4 text-hero-foreground sm:p-7 xl:flex-row xl:items-center xl:gap-8"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+        <p className="text-[0.9375rem] font-semibold text-hero-muted">
+          Economia potencial identificada em {recomendacoes.length} {recomendacoes.length === 1 ? "ação" : "ações"}
+        </p>
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-[2rem] leading-[1.1] font-extrabold tracking-[-0.035em] text-energy-strong sm:text-[3.375rem]">
+            {faixaReais(economia)}
+          </span>
+          <span className="text-base text-hero-muted">por mês</span>
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <div
+            role="img"
+            aria-label={`Faixa de economia: do mínimo de ${reais(economia.min)} ao máximo de ${reais(economia.max)} por mês`}
+            className="flex h-3.5 overflow-hidden rounded-full bg-hero-track"
+          >
+            <span className="bg-energy-strong" style={{ width: `${parteMinima}%` }} />
+            <span
+              className="flex-1"
+              style={{ background: "repeating-linear-gradient(135deg, var(--energy-strong) 0 3px, transparent 3px 8px)" }}
+            />
+          </div>
+          <div className="flex justify-between gap-2 text-xs text-hero-muted" aria-hidden>
+            <span>R$ 0</span>
+            <span>mínimo {reais(economia.min)}</span>
+            <span>máximo {reais(economia.max)}</span>
+          </div>
+        </div>
+        <p className="text-[0.8125rem] text-hero-muted">
+          É uma faixa de estimativa. As premissas de cada ação podem ser abertas nas recomendações.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-foreground sm:p-5 xl:w-[22rem] xl:shrink-0">
+        <p className="text-[0.8125rem] font-semibold text-muted">Primeira ação</p>
+        <p className="text-lg leading-snug font-bold">{primeira.titulo}</p>
+        <p className="text-2xl font-extrabold tracking-[-0.02em]">
+          {faixaReais(primeira.economiaMensalReais)}
+          <span className="text-sm font-medium tracking-normal text-muted"> /mês</span>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <Badge>Esforço {primeira.esforco === "medio" ? "médio" : primeira.esforco}</Badge>
+          <Badge>{semInvestimento ? "Sem investimento" : `Investimento ${faixaReais(primeira.investimentoReais!)}`}</Badge>
+          <Badge className="whitespace-normal">{prazoNaConta(primeira.prazo)}</Badge>
+        </div>
+        <a
+          href="#recomendacoes"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          Ver recomendações
+          <ArrowDown className="size-4" aria-hidden />
+        </a>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Contrato e tarifa (uma análise por vez)                             */
+/* ------------------------------------------------------------------ */
+
+interface Aba {
+  id: string;
+  rotulo: string;
+  icone: React.ReactNode;
+  numero: string;
+  legenda: string;
+  conteudo: React.ReactNode;
+}
+
+function AbasContrato(dados: Parameters<typeof montarAbas>[0]) {
+  const abas = montarAbas(dados);
+  const [escolhida, setEscolhida] = useState<string>();
+  const ativa = abas.find((a) => a.id === escolhida) ?? abas[0];
+
+  const aoTeclar = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const passo = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!passo) return;
+    e.preventDefault();
+    const i = (abas.indexOf(ativa) + passo + abas.length) % abas.length;
+    setEscolhida(abas[i].id);
+    document.getElementById(`aba-${abas[i].id}`)?.focus();
+  };
+
+  return (
+    <>
+      <div
+        role="tablist"
+        aria-label="Análises do contrato"
+        onKeyDown={aoTeclar}
+        className="grid grid-cols-2 gap-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none"
+      >
+        {abas.map((a) => {
+          const selecionada = a.id === ativa.id;
+          return (
+            <button
+              key={a.id}
+              id={`aba-${a.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selecionada}
+              aria-controls="painel-contrato"
+              tabIndex={selecionada ? 0 : -1}
+              onClick={() => setEscolhida(a.id)}
+              className={cn(
+                "flex min-w-0 flex-col items-start gap-1 rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-4",
+                selecionada
+                  ? "border-primary bg-primary-soft shadow-[inset_0_0_0_1px_var(--primary)]"
+                  : "border-border bg-surface hover:bg-surface-2",
+              )}
+            >
+              <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-muted [&_svg]:size-4">
+                {a.icone}
+                {a.rotulo}
+              </span>
+              <span className="text-xl font-extrabold tracking-[-0.02em] text-foreground sm:text-2xl">{a.numero}</span>
+              <span className="text-xs text-muted">{a.legenda}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div id="painel-contrato" role="tabpanel" aria-labelledby={`aba-${ativa.id}`} className="flex min-w-0 flex-col gap-4">
+        {ativa.conteudo}
+      </div>
+    </>
+  );
+}
+
+function resumoDemanda(u: AnaliseUc) {
+  const meses = u.meses.slice(-12);
+  const medidas = meses.map((m) => m.demandaMedidaKw).filter((v): v is number => v !== undefined);
+  const contratada = [...meses].reverse().find((m) => m.demandaContratadaKw)?.demandaContratadaKw;
+  const maior = medidas.length ? Math.max(...medidas) : undefined;
+  const media = medidas.length ? soma(medidas) / medidas.length : undefined;
+  const ociosaKw = contratada && media !== undefined ? Math.max(0, contratada - media) : 0;
+  return { contratada, maior, ociosaKw, custoOcioso: u.tarifas.demanda ? ociosaKw * u.tarifas.demanda : undefined };
+}
+
+function temAnaliseDePonta(u: AnaliseUc) {
+  const janela = u.janela.length ? u.janela : u.meses.slice(-12);
+  return u.tarifas.ponta !== undefined && u.tarifas.foraPonta !== undefined && janela.some((m) => m.pontaKwh !== undefined);
+}
+
+const multaReativo = (u: AnaliseUc) => soma(u.meses.slice(-12).map((m) => m.componentes.reativo));
+
+function montarAbas({
+  ucsA4,
+  ucsLivre,
+  bandeiras,
+  recomendacoes,
+  corDaUc,
+}: {
+  ucsA4: AnaliseUc[];
+  ucsLivre: AnaliseUc[];
+  bandeiras: ResumoBandeiras;
+  recomendacoes: RecomendacaoEnergia[];
+  corDaUc: (ucId?: string) => string;
+}): Aba[] {
+  const abas: Aba[] = [];
+
+  if (ucsA4.length) {
+    const resumos = ucsA4.map(resumoDemanda);
+    const ociosa = soma(resumos.map((r) => r.ociosaKw));
+    const custo = soma(resumos.map((r) => r.custoOcioso ?? 0));
+    abas.push({
+      id: "demanda",
+      rotulo: "Demanda",
+      icone: <Gauge aria-hidden />,
+      numero: ociosa >= 0.5 ? `${formatarNumero(ociosa)} kW ociosos` : "Bem ajustada",
+      legenda: ociosa >= 0.5 && custo > 0 ? `cerca de ${reais(custo)}/mês` : "contratada × medida",
+      conteudo: ucsA4.map((u) => (
+        <SecaoDemanda
+          key={u.uc.id}
+          analise={u}
+          sugerida={recomendacoes.find((r) => r.tipo === "ajustar_demanda" && r.ucId === u.uc.id)}
+          cor={corDaUc(u.uc.id)}
+        />
+      )),
+    });
+  }
+
+  const ucsPonta = ucsA4.filter(temAnaliseDePonta);
+  if (ucsPonta.length) {
+    const { ponta, foraPonta } = ucsPonta[0].tarifas;
+    const razao = foraPonta ? ponta! / foraPonta : 0;
+    abas.push({
+      id: "ponta",
+      rotulo: "Ponta",
+      icone: <Zap aria-hidden />,
+      numero: `${razao.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}× mais caro`,
+      legenda: "cada kWh na ponta",
+      conteudo: ucsPonta.map((u) => (
+        <Secao
+          key={u.uc.id}
+          titulo={
+            <>
+              <Termo id="horarioPonta">Ponta</Termo> × fora de ponta — {u.uc.apelido}
+            </>
+          }
+          descricao="Quanto custa cada kWh em cada horário e quanto do consumo cai no horário mais caro (últimos 12 meses)."
+          icone={<Zap className="size-5 text-energy" aria-hidden />}
+        >
+          <PontaForaPonta analise={u} />
+        </Secao>
+      )),
+    });
+  }
+
+  if (ucsLivre.length) {
+    const economia = soma(ucsLivre.map((u) => u.mercadoLivre!.economia12m));
+    abas.push({
+      id: "mercado-livre",
+      rotulo: "Mercado livre",
+      icone: <Scale aria-hidden />,
+      numero: reais(economia),
+      legenda: `economia em ${ucsLivre[0].mercadoLivre!.meses12m} meses`,
+      conteudo: ucsLivre.map((u) => <SecaoMercadoLivre key={u.uc.id} analise={u} cor={corDaUc(u.uc.id)} />),
+    });
+  }
+
+  if (bandeiras.temCativo) {
+    abas.push({
+      id: "bandeiras",
+      rotulo: "Bandeiras",
+      icone: <Flag aria-hidden />,
+      numero: reais(bandeiras.total),
+      legenda: `custo em ${bandeiras.meses.length} meses`,
+      conteudo: (
+        <Secao
+          titulo={
+            <>
+              Impacto das <Termo id="bandeira">bandeiras</Termo> nos últimos 12 meses
+            </>
+          }
+          descricao="Quanto as bandeiras amarela e vermelha acrescentaram às contas no mercado cativo."
+          icone={<Flag className="size-5 text-energy" aria-hidden />}
+        >
+          <ImpactoBandeiras resumo={bandeiras} />
+        </Secao>
+      ),
+    });
+  }
+
+  const ucsReativo = ucsA4.filter((u) => multaReativo(u) > 0);
+  if (ucsReativo.length) {
+    abas.push({
+      id: "reativo",
+      rotulo: "Reativo",
+      icone: <PlugZap aria-hidden />,
+      numero: reais(soma(ucsReativo.map(multaReativo))),
+      legenda: "multa em 12 meses",
+      conteudo: ucsReativo.map((u) => <SecaoReativo key={u.uc.id} analise={u} />),
+    });
+  }
+
+  return abas;
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,36 +569,44 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
 
   const historico = analise.serie.filter((p) => p.kwh > 0);
   const hrefAssembleia = `/energia/${condominio.slug}/assembleia`;
+  const temContrato = ucsA4.length > 0 || ucsLivre.length > 0 || bandeirasSel.temCativo;
+  const atalhos = [
+    ...(kpis ? [{ id: "resumo", rotulo: "Resumo" }] : []),
+    { id: "consumo", rotulo: "Consumo e custo" },
+    ...(temContrato ? [{ id: "contrato", rotulo: "Contrato e tarifa" }] : []),
+    { id: "recomendacoes", rotulo: "Recomendações" },
+    ...(analise.recomendacoes.length ? [{ id: "comprovacao", rotulo: "Comprovação" }] : []),
+    { id: "glossario", rotulo: "Glossário" },
+  ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        className="pb-0"
-        sobretitulo={
-          <Link href="/energia" className="inline-flex items-center gap-1 hover:text-foreground">
-            <ArrowLeft className="size-4" aria-hidden />
-            Energia da carteira
-          </Link>
-        }
-        titulo={condominio.nome}
-        descricao={
-          <>
-            {horizontal ? "Condomínio de casas" : "Condomínio vertical"} · {formatarNumero(condominio.unidades)}{" "}
-            {horizontal ? "lotes" : "unidades"}
-            {ocupadasHoje ? ` · ${formatarNumero(ocupadasHoje)} ocupadas` : ""} · {condominio.bairro}, {condominio.cidade}/{condominio.uf}
-          </>
-        }
-        acoes={
-          <ButtonLink href={hrefAssembleia} variante="energia">
+    <div className="flex flex-col gap-8">
+      <header className="flex flex-col gap-2.5">
+        <Link
+          href="/energia"
+          className="inline-flex min-h-8 items-center gap-1.5 self-start rounded text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          Energia da carteira
+        </Link>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-[1.75rem] leading-[1.15] font-extrabold tracking-[-0.025em] text-foreground sm:text-4xl">
+              {condominio.nome}
+            </h1>
+            <p className="text-[0.9375rem] text-muted">
+              {horizontal ? "Condomínio de casas" : "Condomínio vertical"}, {formatarNumero(condominio.unidades)}{" "}
+              {horizontal ? "lotes" : "unidades"}
+              {ocupadasHoje ? `, ${formatarNumero(ocupadasHoje)} ocupadas` : ""}. {condominio.bairro}, {condominio.cidade}/{condominio.uf}
+            </p>
+          </div>
+          <ButtonLink href={hrefAssembleia} variante="energia" className="h-11 w-full sm:w-auto">
             <Presentation aria-hidden />
             Preparar fala para assembleia
           </ButtonLink>
-        }
-      />
-
-      {/* Situação dos dados */}
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+        </div>
+        {/* Situação dos dados */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] text-muted">
           {historico.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
               <CalendarRange className="size-4" aria-hidden />
@@ -338,7 +647,7 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
             ))}
           </ul>
         )}
-      </div>
+      </header>
 
       {!historico.length ? (
         <EmptyState
@@ -354,243 +663,220 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
         />
       ) : (
         <>
-          {/* Destaque: economia potencial */}
           {analise.recomendacoes.length > 0 && (
-            <div className="flex flex-col gap-3 rounded-xl border border-energy-strong/60 bg-energy-soft/50 p-4 sm:flex-row sm:items-center sm:p-5">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-energy-strong text-[#2b1d00]">
-                <Lightbulb className="size-5" aria-hidden />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-muted">
-                  Economia potencial identificada em {analise.recomendacoes.length}{" "}
-                  {analise.recomendacoes.length === 1 ? "ação" : "ações"}
-                </p>
-                <p className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                  {faixaReais(analise.economiaPotencial)}
-                  <span className="text-base font-medium text-muted"> por mês</span>
-                </p>
-                <p className="text-sm text-foreground">
-                  Primeira ação: <strong>{analise.recomendacoes[0].titulo}</strong> ({faixaReais(analise.recomendacoes[0].economiaMensalReais)}/mês)
-                </p>
-              </div>
-              <a
-                href="#recomendacoes"
-                className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary sm:self-center"
-              >
-                Ver recomendações
-                <ArrowDown className="size-4" aria-hidden />
-              </a>
-            </div>
+            <DestaqueEconomia economia={analise.economiaPotencial} recomendacoes={analise.recomendacoes} />
           )}
 
-          {/* Filtro de conta: vale para tudo abaixo */}
-          <SeletorUc analise={analise} valor={selecao} onChange={setSelecao} corTotal={corTotal} corDaUc={corDaUc} />
+          {/* Barra fixa: filtro de conta (vale para tudo abaixo) e atalhos */}
+          <div className="no-print sticky top-[57px] z-20 -mx-2 flex min-w-0 flex-col gap-1.5 border-b border-border bg-background px-2 py-2 lg:top-0">
+            <SeletorUc analise={analise} valor={selecao} onChange={setSelecao} corTotal={corTotal} corDaUc={corDaUc} />
+            <nav aria-label="Nesta página" className="flex gap-0.5 overflow-x-auto">
+              {atalhos.map((a) => (
+                <a
+                  key={a.id}
+                  href={`#${a.id}`}
+                  className="inline-flex min-h-9 items-center rounded-lg px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-muted hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                >
+                  {a.rotulo}
+                </a>
+              ))}
+            </nav>
+          </div>
 
           {/* KPIs */}
           {kpis && (
-            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-              <Stat
-                destaque="energia"
-                icone={<Zap className="text-energy" aria-hidden />}
-                rotulo={`Consumo por dia · ${formatarCompetencia(kpis.ponto.competencia)}`}
-                valor={formatarKwhDia(kpis.ponto.kwhDia)}
-                variacao={kpis.variacaoBase}
-                bomQuando="cair"
-                contexto={
-                  kpis.baseAjustada ? (
+            <section id="resumo" aria-label="Resumo" className={ALVO}>
+              <div className="grid grid-cols-2 gap-px rounded-xl border border-border bg-border lg:grid-cols-4">
+                <Indicador
+                  className={cn("rounded-tl-[11px] bg-energy-soft", !mesA4 && "lg:rounded-bl-[11px]")}
+                  icone={<Zap className="text-energy" aria-hidden />}
+                  rotulo={`Consumo por dia, ${formatarCompetencia(kpis.ponto.competencia)}`}
+                  valor={formatarNumero1(kpis.ponto.kwhDia)}
+                  unidade="kWh/dia"
+                >
+                  {kpis.baseAjustada ? (
                     <>
-                      vs. <Termo id="linhaDeBase">linha de base</Termo> ({formatarNumero1(kpis.baseAjustada)}){kpis.linha?.parcial ? " · parcial" : ""}
+                      <Variacao valor={kpis.variacaoBase} className="mr-1 align-bottom [&>span]:font-bold" />
+                      vs. <Termo id="linhaDeBase">linha de base</Termo> ({formatarNumero1(kpis.baseAjustada)})
+                      {kpis.linha?.parcial ? " · parcial" : ""}
                     </>
                   ) : (
                     "sem linha de base ainda"
-                  )
-                }
-              />
-              <Stat
-                icone={<Receipt aria-hidden />}
-                rotulo={`Custo do mês · ${formatarCompetencia(kpis.ponto.competencia)}`}
-                valor={reais(kpis.ponto.custo)}
-                variacao={kpis.variacaoCusto}
-                bomQuando="cair"
-                contexto="vs. média de 12 meses"
-              />
-              <Stat
-                icone={<Scale aria-hidden />}
-                rotulo="Preço médio do kWh"
-                valor={formatarTarifa(kpis.ponto.reaisPorKwh)}
-                contexto={
-                  horizontal && kpis.ponto.ocupadas
+                  )}
+                </Indicador>
+                <Indicador
+                  className="max-lg:rounded-tr-[11px]"
+                  icone={<Receipt aria-hidden />}
+                  rotulo={`Custo do mês, ${formatarCompetencia(kpis.ponto.competencia)}`}
+                  valor={reais(kpis.ponto.custo)}
+                >
+                  {kpis.variacaoCusto !== undefined && (
+                    <Variacao valor={kpis.variacaoCusto} className="mr-1 align-bottom [&>span]:font-bold" />
+                  )}
+                  vs. média de 12 meses
+                </Indicador>
+                <Indicador
+                  className={cn(!mesA4 && "max-lg:rounded-bl-[11px]")}
+                  icone={<Scale aria-hidden />}
+                  rotulo="Preço médio do kWh"
+                  valor={formatarTarifa(kpis.ponto.reaisPorKwh).replace("/kWh", "")}
+                  unidade="/kWh"
+                >
+                  {horizontal && kpis.ponto.ocupadas
                     ? `${reais(kpis.ponto.custoPorUnidade)} por casa ocupada no mês`
-                    : "tudo incluído: demanda, impostos, iluminação"
-                }
-              />
-              {mesA4?.demandaContratadaKw ? (
-                <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted">
-                    <Gauge className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">
-                      <Termo id="demandaContratada">Demanda</Termo> no pico
-                    </span>
-                  </div>
-                  <div className="text-2xl font-semibold tracking-tight text-foreground">
-                    {formatarNumero(mesA4.demandaMedidaKw ?? 0)}
-                    <span className="text-base font-medium text-muted"> de {formatarKw(mesA4.demandaContratadaKw)}</span>
-                  </div>
-                  <Medidor usado={mesA4.demandaMedidaKw ?? 0} total={mesA4.demandaContratadaKw} />
-                  <p className="text-xs text-muted">pico de {formatarCompetencia(mesA4.competencia)} · o restante é pago sem uso</p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted">
-                    <Flag className="size-4" aria-hidden />
-                    <Termo id="bandeira">Bandeira</Termo> do mês
-                  </div>
-                  <div className="pt-1">
-                    <SeloBandeira bandeira={kpis.ponto.bandeira} className="text-sm" />
-                  </div>
-                  <p className="text-xs text-muted">
+                    : "tudo incluído: demanda, impostos, iluminação"}
+                </Indicador>
+                {mesA4?.demandaContratadaKw ? (
+                  <Indicador
+                    className="lg:rounded-tr-[11px]"
+                    icone={<Gauge aria-hidden />}
+                    rotulo={
+                      <>
+                        <Termo id="demandaContratada">Demanda</Termo> no pico
+                      </>
+                    }
+                    valor={formatarNumero(mesA4.demandaMedidaKw ?? 0)}
+                    unidade={`de ${formatarKw(mesA4.demandaContratadaKw)}`}
+                  >
+                    <Medidor usado={mesA4.demandaMedidaKw ?? 0} total={mesA4.demandaContratadaKw} />
+                    <p className="mt-1.5">Pico de {formatarCompetencia(mesA4.competencia)}. O restante é pago sem uso.</p>
+                  </Indicador>
+                ) : (
+                  <Indicador
+                    className="rounded-br-[11px] lg:rounded-tr-[11px]"
+                    icone={<Flag aria-hidden />}
+                    rotulo={
+                      <>
+                        <Termo id="bandeira">Bandeira</Termo> do mês
+                      </>
+                    }
+                    valor={<SeloBandeira bandeira={kpis.ponto.bandeira} className="text-sm" />}
+                  >
                     {kpis.ponto.custoBandeira > 0
                       ? `+${reais(kpis.ponto.custoBandeira)} na conta do mês`
                       : ucsSel.every((u) => u.uc.ambiente === "livre")
                         ? "mercado livre: não paga bandeira"
                         : "sem acréscimo neste mês"}
+                  </Indicador>
+                )}
+                {mesA4?.demandaContratadaKw !== undefined && (
+                  <p className="col-span-full flex flex-wrap items-center gap-2 rounded-b-[11px] bg-surface px-4 py-3 text-[0.8125rem] text-foreground sm:px-5">
+                    Bandeira de {formatarCompetencia(kpis.ponto.competencia)}: <SeloBandeira bandeira={kpis.ponto.bandeira} />
+                    <span className="text-muted">
+                      {kpis.ponto.custoBandeira > 0
+                        ? `acrescentou ${reais(kpis.ponto.custoBandeira)} à conta.`
+                        : ucsSel.every((u) => u.uc.ambiente === "livre")
+                          ? "no mercado livre a bandeira não é cobrada sobre a energia."
+                          : "sem acréscimo neste mês."}
+                    </span>
                   </p>
-                </div>
-              )}
-            </div>
-          )}
-          {kpis && mesA4?.demandaContratadaKw !== undefined && (
-            <p className="-mt-3 text-sm text-muted">
-              Bandeira de {formatarCompetencia(kpis.ponto.competencia)}: <SeloBandeira bandeira={kpis.ponto.bandeira} />{" "}
-              {kpis.ponto.custoBandeira > 0
-                ? `— acrescentou ${reais(kpis.ponto.custoBandeira)} à conta.`
-                : ucsSel.every((u) => u.uc.ambiente === "livre")
-                  ? "— no mercado livre a bandeira não é cobrada sobre a energia."
-                  : ""}
-            </p>
+                )}
+              </div>
+            </section>
           )}
 
-          {/* Consumo por dia */}
-          <Secao
-            titulo={
-              <>
-                Consumo <Termo id="kwhDia">por dia</Termo>
-              </>
-            }
-            descricao="Cada conta tem de 28 a 33 dias; dividindo pelos dias, os meses ficam comparáveis. A faixa cinza é o normal esperado para o mês (linha de base, estação e ocupação)."
-            icone={<Zap className="size-5 text-energy" aria-hidden />}
-            acoes={
-              horizontal ? (
-                <button
-                  type="button"
-                  aria-pressed={porCasa}
-                  onClick={() => setPorCasa((v) => !v)}
-                  className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-primary",
-                    porCasa ? "border-primary bg-primary-soft text-primary" : "border-border-strong text-muted hover:bg-surface-2",
-                  )}
-                >
-                  <Users className="size-4" aria-hidden />
-                  Por casa ocupada
-                </button>
-              ) : undefined
-            }
-          >
-            <GraficoConsumo
-              linhas={linhasConsumo}
-              cor={corSel}
-              nomeSerie={usarPorCasa ? "kWh/dia por casa ocupada" : ucSel ? `Consumo — ${ucSel.uc.apelido.replace(/^.*—\s*/, "")}` : "Consumo total"}
-              unidade={usarPorCasa ? "kWh/dia por casa" : "kWh/dia"}
-              casas={usarPorCasa ? 2 : 1}
-              linhaDeBase={kpis?.linha ? (usarPorCasa ? kpis.linha.valor / Math.max(1, kpis.linha.ocupacaoMedia) : kpis.linha.valor) : undefined}
-            />
-            <EpisodiosAnomalia ucs={ucsSel} />
-            {usarPorCasa && (
-              <p className="mt-3 text-xs text-muted">
-                Por casa ocupada: consumo das áreas comuns dividido pelas unidades ocupadas no mês. Ajuda a ver se o consumo cresce
-                mais rápido que o condomínio.
-              </p>
-            )}
-          </Secao>
-
-          {/* Custo */}
-          <Secao
-            titulo="Custo mensal"
-            descricao={`Valor das contas em reais (separado do consumo). Nos últimos 12 meses: ${reais(gasto12m)}.`}
-            icone={<Receipt className="size-5" aria-hidden />}
-          >
-            <GraficoCustoEmpilhado
-              linhas={linhasCusto}
-              series={seriesCusto}
-              rotulo="Custo mensal de energia, em reais"
-              extraTooltip={(l) => [
-                { rotulo: "Preço médio do kWh", valor: formatarTarifa(Number(l.reaisPorKwh ?? 0)), discreta: true },
-                { rotulo: "Consumo", valor: `${formatarNumero(Number(l.kwh ?? 0))} kWh`, discreta: true },
-              ]}
-            />
-            {ucsLivre.length > 0 && (
-              <p className="mt-3 text-xs text-muted">
-                Contas no mercado livre somam a fatura da distribuidora e a da comercializadora; o consumo (kWh) é contado uma vez só.
-              </p>
-            )}
-          </Secao>
-
-          {/* Média tensão: demanda e ponta */}
-          {ucsA4.map((u) => (
-            <SecaoMediaTensao key={u.uc.id} analise={u} sugerida={analise.recomendacoes.find((r) => r.tipo === "ajustar_demanda" && r.ucId === u.uc.id)} cor={corDaUc(u.uc.id)} />
-          ))}
-
-          {/* Mercado livre */}
-          {ucsLivre.map((u) => (
-            <SecaoMercadoLivre key={u.uc.id} analise={u} cor={corDaUc(u.uc.id)} />
-          ))}
-
-          {/* Bandeiras */}
-          {bandeirasSel.temCativo && (
+          <Bloco id="consumo" titulo="Consumo e custo" descricao="kWh e reais em gráficos separados.">
             <Secao
               titulo={
                 <>
-                  Impacto das <Termo id="bandeira">bandeiras</Termo> nos últimos 12 meses
+                  Consumo <Termo id="kwhDia">por dia</Termo>
                 </>
               }
-              descricao="Quanto as bandeiras amarela e vermelha acrescentaram às contas no mercado cativo."
-              icone={<Flag className="size-5" aria-hidden />}
+              descricao="Cada conta tem de 28 a 33 dias; dividindo pelos dias, os meses ficam comparáveis. A faixa cinza é o normal esperado para o mês (linha de base, estação e ocupação)."
+              icone={<Zap className="size-5 text-energy" aria-hidden />}
+              acoes={
+                horizontal ? (
+                  <button
+                    type="button"
+                    aria-pressed={porCasa}
+                    onClick={() => setPorCasa((v) => !v)}
+                    className={cn(
+                      "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary",
+                      porCasa ? "border-primary bg-primary-soft text-primary" : "border-border-strong text-foreground hover:bg-surface-2",
+                    )}
+                  >
+                    <Users className="size-4" aria-hidden />
+                    Por casa ocupada
+                  </button>
+                ) : undefined
+              }
             >
-              <ImpactoBandeiras resumo={bandeirasSel} />
+              <div className="flex flex-col gap-4">
+                <EpisodiosAnomalia ucs={ucsSel} />
+                <GraficoConsumo
+                  linhas={linhasConsumo}
+                  cor={corSel}
+                  nomeSerie={usarPorCasa ? "kWh/dia por casa ocupada" : ucSel ? `Consumo — ${ucSel.uc.apelido.replace(/^.*—\s*/, "")}` : "Consumo total"}
+                  unidade={usarPorCasa ? "kWh/dia por casa" : "kWh/dia"}
+                  casas={usarPorCasa ? 2 : 1}
+                  linhaDeBase={kpis?.linha ? (usarPorCasa ? kpis.linha.valor / Math.max(1, kpis.linha.ocupacaoMedia) : kpis.linha.valor) : undefined}
+                />
+                {usarPorCasa && (
+                  <p className="text-xs text-muted">
+                    Por casa ocupada: consumo das áreas comuns dividido pelas unidades ocupadas no mês. Ajuda a ver se o consumo cresce
+                    mais rápido que o condomínio.
+                  </p>
+                )}
+              </div>
             </Secao>
+
+            <Secao
+              titulo="Custo mensal"
+              descricao={`Valor das contas em reais (separado do consumo). Nos últimos 12 meses: ${reais(gasto12m)}.`}
+              icone={<Receipt className="size-5 text-energy" aria-hidden />}
+            >
+              <GraficoCustoEmpilhado
+                linhas={linhasCusto}
+                series={seriesCusto}
+                rotulo="Custo mensal de energia, em reais"
+                extraTooltip={(l) => [
+                  { rotulo: "Preço médio do kWh", valor: formatarTarifa(Number(l.reaisPorKwh ?? 0)), discreta: true },
+                  { rotulo: "Consumo", valor: `${formatarNumero(Number(l.kwh ?? 0))} kWh`, discreta: true },
+                ]}
+              />
+              {ucsLivre.length > 0 && (
+                <p className="mt-3 text-xs text-muted">
+                  Contas no mercado livre somam a fatura da distribuidora e a da comercializadora; o consumo (kWh) é contado uma vez só.
+                </p>
+              )}
+            </Secao>
+          </Bloco>
+
+          {temContrato && (
+            <Bloco id="contrato" titulo="Contrato e tarifa" descricao="Cada cartão mostra o número principal; toque para abrir a análise.">
+              <AbasContrato
+                ucsA4={ucsA4}
+                ucsLivre={ucsLivre}
+                bandeiras={bandeirasSel}
+                recomendacoes={analise.recomendacoes}
+                corDaUc={corDaUc}
+              />
+            </Bloco>
           )}
 
           {/* Recomendações */}
-          <section id="recomendacoes" className="scroll-mt-6" aria-labelledby="titulo-recomendacoes">
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <section id="recomendacoes" className={cn("flex flex-col gap-4", ALVO)} aria-labelledby="titulo-recomendacoes">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <div>
-                <h2 id="titulo-recomendacoes" className="text-lg font-bold text-foreground">
+                <h2 id="titulo-recomendacoes" className="text-[1.375rem] font-extrabold tracking-[-0.015em] text-foreground sm:text-2xl">
                   Recomendações com número
                 </h2>
-                <p className="text-sm text-muted">
+                <p className="max-w-[68ch] text-sm text-muted">
                   Ordenadas por prioridade (economia, esforço e retorno). Faixas mín–máx com as premissas abertas.
                 </p>
               </div>
               {recomendacoes.length > 0 && (
-                <p className="text-sm text-muted">
-                  Soma: <strong className="tabular text-foreground">{faixaReais(potencialSel)}/mês</strong>
+                <p className="flex flex-col sm:items-end">
+                  <span className="text-xs text-muted">Soma</span>
+                  <strong className="text-xl text-foreground">{faixaReais(potencialSel)}/mês</strong>
                 </p>
               )}
             </div>
             {recomendacoes.length ? (
               <>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {recomendacoes.map((r) => (
-                    <CartaoRecomendacao
-                      key={r.id}
-                      rec={r}
-                      onSimular={(x) => selecionarParaComprovar(x.id)}
-                      hrefAssembleia={`${hrefAssembleia}?acao=${encodeURIComponent(r.id)}`}
-                    />
-                  ))}
-                </div>
+                <ListaRecomendacoes recomendacoes={recomendacoes} onSimular={selecionarParaComprovar} hrefAssembleia={hrefAssembleia} />
                 {recomendacoes.length > 1 && (
-                  <p className="mt-3 text-xs text-muted">
+                  <p className="max-w-[110ch] text-xs text-muted">
                     A soma é simples: ações sobre a mesma conta podem se sobrepor (por exemplo, LED reduz o kWh sobre o qual a assinatura dá
                     desconto). Por isso a recomendação é fazer uma de cada vez e medir.
                   </p>
@@ -613,41 +899,76 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
               selecionadaId={recSelecionada}
               onSelecionar={setRecSelecionada}
               cor={corDaUc}
+              className={ALVO}
             />
           )}
 
-          {/* Assembleia */}
-          <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center">
-            <Presentation className="size-8 shrink-0 text-energy" aria-hidden />
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-foreground">Levar para a assembleia</p>
-              <p className="text-sm text-muted">
-                Roteiro de 3 minutos (o problema, o número e a decisão que pedimos) e um slide de apoio, prontos para imprimir.
-              </p>
+          <div className="flex flex-col gap-4">
+            {/* Assembleia */}
+            <div className="flex flex-col items-start gap-4 rounded-xl bg-energy-soft p-4 sm:flex-row sm:items-center sm:p-6">
+              <Presentation className="size-7 shrink-0 text-energy" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-lg font-extrabold text-foreground">Levar para a assembleia</p>
+                <p className="text-sm text-muted">
+                  Roteiro de 3 minutos (o problema, o número e a decisão que pedimos) e um slide de apoio, prontos para imprimir.
+                </p>
+              </div>
+              <ButtonLink href={hrefAssembleia} variante="energia" className="h-11 w-full sm:w-auto">
+                Preparar fala para assembleia
+              </ButtonLink>
             </div>
-            <ButtonLink href={hrefAssembleia} variante="energia">
-              Preparar fala para assembleia
-            </ButtonLink>
-          </div>
 
-          <CardGlossario
-            termos={[
-              "kwhDia",
-              "linhaDeBase",
-              "mediaTensao",
-              "demandaContratada",
-              "demandaOciosa",
-              "horarioPonta",
-              "bandeira",
-              "mercadoLivre",
-              "tusdTe",
-              "fatorPotencia",
-              "assinatura",
-              "payback",
-            ]}
-          />
+            <div id="glossario" className={ALVO}>
+              <CardGlossario
+                termos={[
+                  "kwhDia",
+                  "linhaDeBase",
+                  "mediaTensao",
+                  "demandaContratada",
+                  "demandaOciosa",
+                  "horarioPonta",
+                  "bandeira",
+                  "mercadoLivre",
+                  "tusdTe",
+                  "fatorPotencia",
+                  "assinatura",
+                  "payback",
+                ]}
+              />
+            </div>
+          </div>
         </>
       )}
+    </div>
+  );
+}
+
+function Indicador({
+  icone,
+  rotulo,
+  valor,
+  unidade,
+  children,
+  className,
+}: {
+  icone: React.ReactNode;
+  rotulo: React.ReactNode;
+  valor: React.ReactNode;
+  unidade?: string;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5 bg-surface p-3.5 sm:p-5", className)}>
+      <div className="flex items-start gap-1.5 text-[0.8125rem] text-muted [&_svg]:size-4 [&>svg]:mt-0.5 [&>svg]:shrink-0">
+        {icone}
+        <span>{rotulo}</span>
+      </div>
+      <div className="text-2xl leading-tight font-extrabold tracking-[-0.025em] text-foreground sm:text-[1.75rem]">
+        {valor}
+        {unidade && <span className="text-sm font-semibold tracking-normal text-muted"> {unidade}</span>}
+      </div>
+      <div className="text-xs text-muted">{children}</div>
     </div>
   );
 }
@@ -660,25 +981,26 @@ function EpisodiosAnomalia({ ucs }: { ucs: AnaliseUc[] }) {
   const episodios = ucs.flatMap((u) => u.episodios.map((e) => ({ ...e, uc: u })));
   if (!episodios.length) {
     return (
-      <p className="mt-3 flex items-center gap-1.5 text-sm text-muted">
+      <p className="flex items-center gap-1.5 text-sm text-muted">
         <Info className="size-4" aria-hidden />
         Nenhum mês fora do normal nos dados.
       </p>
     );
   }
   return (
-    <ul className="mt-4 flex flex-col gap-2">
+    <ul className="flex flex-col gap-2">
       {episodios.map((e) => (
         <li
           key={`${e.uc.uc.id}-${e.inicio}`}
           className={cn(
-            "flex items-start gap-2 rounded-lg px-3 py-2 text-sm",
+            "flex items-start gap-2.5 rounded-lg px-3.5 py-3 text-sm",
             e.severidade === "critico" ? "bg-critical-soft" : "bg-warn-soft",
           )}
         >
           <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", e.severidade === "critico" ? "text-critical" : "text-warn")} aria-hidden />
           <span className="text-foreground">
             <strong>
+              {e.severidade === "critico" ? "Crítico. " : "Atenção. "}
               {e.inicio === e.fim ? formatarCompetencia(e.inicio) : `${formatarCompetencia(e.inicio)} a ${formatarCompetencia(e.fim)}`}
               {e.ativo ? " (continua)" : ""}:
             </strong>{" "}
@@ -691,7 +1013,7 @@ function EpisodiosAnomalia({ ucs }: { ucs: AnaliseUc[] }) {
   );
 }
 
-function SecaoMediaTensao({
+function SecaoDemanda({
   analise,
   sugerida,
   cor,
@@ -707,18 +1029,10 @@ function SecaoMediaTensao({
     medida: m.demandaMedidaKw,
     contratada: m.demandaContratadaKw,
   }));
-  const medidas = meses.map((m) => m.demandaMedidaKw).filter((v): v is number => v !== undefined);
-  const contratada = [...meses].reverse().find((m) => m.demandaContratadaKw)?.demandaContratadaKw;
-  const maior = medidas.length ? Math.max(...medidas) : undefined;
-  const media = medidas.length ? soma(medidas) / medidas.length : undefined;
-  const ociosaKw = contratada && media !== undefined ? Math.max(0, contratada - media) : 0;
-  const tarifaKw = analise.tarifas.demanda;
+  const { contratada, maior, ociosaKw, custoOcioso } = resumoDemanda(analise);
   const valorSugerido = sugerida ? Number(/para (\d+)/.exec(sugerida.titulo)?.[1] ?? NaN) : NaN;
-  const temPonta = analise.meses.some((m) => m.pontaKwh !== undefined);
-  const mesesReativo = meses.filter((m) => m.componentes.reativo > 0);
 
   return (
-    <>
       <Secao
         titulo={
           <>
@@ -726,33 +1040,31 @@ function SecaoMediaTensao({
           </>
         }
         descricao="A demanda é a potência reservada na rede: na média tensão ela é paga todo mês, usando ou não."
-        icone={<Gauge className="size-5" aria-hidden />}
+        icone={<Gauge className="size-5 text-energy" aria-hidden />}
       >
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
           <GraficoDemanda linhas={linhas} cor={cor} sugerida={Number.isFinite(valorSugerido) ? valorSugerido : undefined} />
           <div className="flex flex-col gap-3">
-            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 xl:grid-cols-1">
               {contratada && (
-                <div>
+                <div className="rounded-[10px] border border-border px-3.5 py-3">
                   <dt className="text-xs text-muted">Contratada (paga)</dt>
-                  <dd className="tabular text-lg font-semibold text-foreground">{formatarKw(contratada)}</dd>
+                  <dd className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">{formatarKw(contratada)}</dd>
                 </div>
               )}
               {maior !== undefined && (
-                <div>
+                <div className="rounded-[10px] border border-border px-3.5 py-3">
                   <dt className="text-xs text-muted">Maior medida em 12 meses</dt>
-                  <dd className="tabular text-lg font-semibold text-foreground">{formatarKw(maior)}</dd>
+                  <dd className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">{formatarKw(maior)}</dd>
                 </div>
               )}
               {ociosaKw > 0 && (
-                <div className="col-span-2 lg:col-span-1">
+                <div className="rounded-[10px] border border-border px-3.5 py-3">
                   <dt className="text-xs text-muted">
                     <Termo id="demandaOciosa">Demanda ociosa</Termo> (média)
                   </dt>
-                  <dd className="tabular text-lg font-semibold text-foreground">
-                    {formatarKw(ociosaKw)}
-                    {tarifaKw ? <span className="text-sm font-medium text-muted"> ≈ {reais(ociosaKw * tarifaKw)}/mês</span> : null}
-                  </dd>
+                  <dd className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">{formatarKw(ociosaKw)}</dd>
+                  {custoOcioso ? <dd className="text-xs text-muted">cerca de {reais(custoOcioso)}/mês</dd> : null}
                 </div>
               )}
             </dl>
@@ -775,59 +1087,50 @@ function SecaoMediaTensao({
           </div>
         </div>
       </Secao>
-      {mesesReativo.length > 0 && (
-        <Secao
-          titulo={
-            <>
-              <Termo id="fatorPotencia">Reativo excedente</Termo> — {analise.uc.apelido}
-            </>
-          }
-          descricao="Multa cobrada quando o fator de potência fica abaixo de 0,92 (motores de bombas e elevadores sem correção)."
-          icone={<AlertTriangle className="size-5 text-warn" aria-hidden />}
-        >
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-            <div>
-              <p className="text-sm text-muted">Multa nos últimos 12 meses</p>
-              <p className="text-2xl font-semibold text-foreground">{reais(soma(mesesReativo.map((m) => m.componentes.reativo)))}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted">Meses com cobrança</p>
-              <p className="text-2xl font-semibold text-foreground">
-                {mesesReativo.length} de {meses.length}
-              </p>
-            </div>
-          </div>
-          <ol className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {meses.map((m) => (
-              <li key={m.competencia} className="rounded-lg border border-border p-2">
-                <p className="text-xs font-medium text-muted">{formatarCompetencia(m.competencia)}</p>
-                <p className="tabular mt-1 text-sm font-semibold text-foreground">
-                  {m.componentes.reativo > 0 ? reais(m.componentes.reativo) : "—"}
-                </p>
-                {(m.reativoKvarh ?? 0) > 0 && <p className="tabular text-xs text-muted">{formatarNumero(m.reativoKvarh!)} kvarh</p>}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-sm text-muted">
-            Quando a cobrança aparece em alguns meses e some em outros, o mais comum é um banco de capacitores existente com defeito.
-            Veja a recomendação abaixo.
+  );
+}
+
+function SecaoReativo({ analise }: { analise: AnaliseUc }) {
+  const meses = analise.meses.slice(-12);
+  const mesesReativo = meses.filter((m) => m.componentes.reativo > 0);
+  return (
+    <Secao
+      titulo={
+        <>
+          <Termo id="fatorPotencia">Reativo excedente</Termo> — {analise.uc.apelido}
+        </>
+      }
+      descricao="Multa cobrada quando o fator de potência fica abaixo de 0,92 (motores de bombas e elevadores sem correção)."
+      icone={<AlertTriangle className="size-5 text-warn" aria-hidden />}
+    >
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+        <div>
+          <p className="text-sm text-muted">Multa nos últimos 12 meses</p>
+          <p className="text-2xl font-extrabold text-foreground">{reais(multaReativo(analise))}</p>
+        </div>
+        <div>
+          <p className="text-sm text-muted">Meses com cobrança</p>
+          <p className="text-2xl font-extrabold text-foreground">
+            {mesesReativo.length} de {meses.length}
           </p>
-        </Secao>
-      )}
-      {temPonta && (
-        <Secao
-          titulo={
-            <>
-              <Termo id="horarioPonta">Ponta</Termo> × fora de ponta — {analise.uc.apelido}
-            </>
-          }
-          descricao="Quanto custa cada kWh em cada horário e quanto do consumo cai no horário mais caro (últimos 12 meses)."
-          icone={<Zap className="size-5" aria-hidden />}
-        >
-          <PontaForaPonta analise={analise} />
-        </Secao>
-      )}
-    </>
+        </div>
+      </div>
+      <ol className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        {meses.map((m) => (
+          <li key={m.competencia} className="rounded-lg border border-border p-2">
+            <p className="text-xs font-medium text-muted">{formatarCompetencia(m.competencia)}</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">
+              {m.componentes.reativo > 0 ? reais(m.componentes.reativo) : "—"}
+            </p>
+            {(m.reativoKvarh ?? 0) > 0 && <p className="text-xs text-muted">{formatarNumero(m.reativoKvarh!)} kvarh</p>}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-sm text-muted">
+        Quando a cobrança aparece em alguns meses e some em outros, o mais comum é um banco de capacitores existente com defeito.
+        Veja a recomendação abaixo.
+      </p>
+    </Secao>
   );
 }
 
@@ -851,7 +1154,7 @@ function SecaoMercadoLivre({ analise, cor }: { analise: AnaliseUc; cor: string }
         </>
       }
       descricao="A fatura da distribuidora informa quanto a mesma energia custaria se o condomínio continuasse no mercado cativo."
-      icone={<Scale className="size-5" aria-hidden />}
+      icone={<Scale className="size-5 text-energy" aria-hidden />}
     >
       <div className="mb-5 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
         <Stat destaque="primario" rotulo={`Economia em ${ml.meses12m} meses`} valor={reais(ml.economia12m)} contexto={`${pct(ml.percentual12m, 1)} mais barato que o cativo`} />

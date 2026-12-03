@@ -28,8 +28,8 @@ function BarraSegmentada({ titulo, segmentos }: { titulo: string; segmentos: Seg
   const descricao = segmentos.map((s) => `${s.rotulo}: ${pct(total > 0 ? s.valor / total : 0)} (${s.detalhe})`).join("; ");
   return (
     <div>
-      <p className="mb-1.5 text-sm font-medium text-foreground">{titulo}</p>
-      <div className="flex h-7 w-full gap-0.5" role="img" aria-label={`${titulo}: ${descricao}`}>
+      <p className="mb-1.5 text-[0.8125rem] font-bold text-foreground">{titulo}</p>
+      <div className="flex h-[34px] w-full gap-0.5" role="img" aria-label={`${titulo}: ${descricao}`}>
         {segmentos.map((s) => {
           const parte = total > 0 ? s.valor / total : 0;
           if (parte <= 0) return null;
@@ -78,7 +78,7 @@ export function PontaForaPonta({ analise }: { analise: AnaliseUc }) {
             <ChaveCor cor={COR_PONTA} forma="barra" />
             <Termo id="horarioPonta">Na ponta</Termo>
           </p>
-          <p className="mt-1 text-2xl font-semibold text-foreground">{formatarTarifa(ponta)}</p>
+          <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">{formatarTarifa(ponta)}</p>
           <p className="text-xs text-muted">3 horas no fim da tarde, dias úteis</p>
         </div>
         <div className="rounded-xl border border-border p-4">
@@ -86,12 +86,12 @@ export function PontaForaPonta({ analise }: { analise: AnaliseUc }) {
             <ChaveCor cor={COR_FORA} forma="barra" />
             Fora da ponta
           </p>
-          <p className="mt-1 text-2xl font-semibold text-foreground">{formatarTarifa(foraPonta)}</p>
+          <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">{formatarTarifa(foraPonta)}</p>
           <p className="text-xs text-muted">as outras 21 horas e fins de semana</p>
         </div>
-        <div className="rounded-xl border border-energy-strong/50 bg-energy-soft/40 p-4">
+        <div className="rounded-xl border border-border bg-energy-soft p-4">
           <p className="text-sm text-muted">Diferença</p>
-          <p className="mt-1 text-2xl font-semibold text-foreground">
+          <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
             {razao.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}× mais caro
           </p>
           <p className="text-xs text-muted">cada kWh consumido na ponta</p>
@@ -168,19 +168,17 @@ export function ImpactoBandeiras({ resumo }: { resumo: ResumoBandeiras }) {
   const estimado = resumo.meses.some((m) => m.estimado);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-        <div>
-          <p className="text-sm text-muted">Custo das bandeiras em {resumo.meses.length} meses</p>
-          <p className="text-2xl font-semibold text-foreground">{reais(resumo.total)}</p>
-        </div>
-        <div>
-          <p className="text-sm text-muted">Do gasto com energia</p>
-          <p className="text-2xl font-semibold text-foreground">{pct(resumo.percentualDoGasto, 1)}</p>
-        </div>
-        <div>
-          <p className="text-sm text-muted">Meses com bandeira amarela ou vermelha</p>
-          <p className="text-2xl font-semibold text-foreground">{caras.length}</p>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { rotulo: `Custo das bandeiras em ${resumo.meses.length} meses`, valor: reais(resumo.total) },
+          { rotulo: "Do gasto com energia", valor: pct(resumo.percentualDoGasto, 1) },
+          { rotulo: "Meses com bandeira amarela ou vermelha", valor: caras.length },
+        ].map((n) => (
+          <div key={n.rotulo} className="rounded-[10px] border border-border px-3.5 py-3">
+            <p className="text-xs text-muted">{n.rotulo}</p>
+            <p className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">{n.valor}</p>
+          </div>
+        ))}
       </div>
       <ol className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         {resumo.meses.map((m) => (

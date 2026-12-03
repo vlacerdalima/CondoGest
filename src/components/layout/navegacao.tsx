@@ -60,17 +60,15 @@ function ListaNav({ itens, pathname, aoNavegar }: { itens: ItemNav[]; pathname: 
               onClick={aoNavegar}
               aria-current={estaAtivo ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                estaAtivo ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-foreground",
+                "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                estaAtivo ? "bg-primary-soft font-bold text-primary" : "font-medium text-muted hover:bg-surface-2 hover:text-foreground",
               )}
             >
-              <Icone
-                className={cn("size-[18px]", item.energia && (estaAtivo ? "text-energy" : "text-energy/80"))}
-                aria-hidden
-              />
+              <Icone className="size-[18px]" aria-hidden />
               {item.rotulo}
               {item.energia && (
-                <span className="ml-auto rounded-full bg-energy-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-energy uppercase">
+                <span className="ml-auto rounded-full bg-energy-strong px-2.5 py-0.5 text-xs font-semibold text-[#231a00]">
                   Foco
                 </span>
               )}
@@ -84,30 +82,30 @@ function ListaNav({ itens, pathname, aoNavegar }: { itens: ItemNav[]; pathname: 
 
 function ConteudoNav({ pathname, aoNavegar }: { pathname: string; aoNavegar?: () => void }) {
   return (
-    <div className="flex h-full flex-col gap-6 px-3 py-5">
-      <Link href="/painel" onClick={aoNavegar} className="px-2">
+    <div className="flex h-full flex-col gap-5 px-4 py-5">
+      <Link href="/painel" onClick={aoNavegar} className="self-start">
         <Logo />
       </Link>
 
-      <Link href="/contas/enviar" onClick={aoNavegar} className={estiloBotao("primaria", "md", "mx-1")}>
+      <Link href="/contas/enviar" onClick={aoNavegar} className={estiloBotao("primaria", "md", "w-full")}>
         <Upload aria-hidden />
         Enviar conta
       </Link>
 
-      <nav aria-label="Principal" className="flex flex-col gap-5">
+      <nav aria-label="Principal" className="flex flex-col">
         <ListaNav itens={PRINCIPAL} pathname={pathname} aoNavegar={aoNavegar} />
         <div>
-          <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">Ferramentas</p>
+          <p className="px-3 pt-4 pb-1.5 text-xs font-semibold text-muted">Ferramentas</p>
           <ListaNav itens={FERRAMENTAS} pathname={pathname} aoNavegar={aoNavegar} />
         </div>
       </nav>
 
-      <div className="mt-auto rounded-lg border border-border bg-surface-2/60 p-3 text-xs">
+      <div className="mt-auto rounded-lg border border-border bg-surface-2 p-3 text-xs">
         <p className="font-semibold text-foreground">{ADMINISTRADORA.nome}</p>
         <p className="text-muted">
-          {ADMINISTRADORA.gestor.nome} · {ADMINISTRADORA.gestor.cargo}
+          {ADMINISTRADORA.gestor.nome}, {ADMINISTRADORA.gestor.cargo.toLowerCase()}
         </p>
-        <p className="mt-2 text-subtle">Demonstração · dados fictícios · ref. {formatarData(DATA_REFERENCIA)}</p>
+        <p className="mt-2 text-muted">Demonstração com dados fictícios. Referência: {formatarData(DATA_REFERENCIA)}</p>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { ChartColumnStacked, Table2 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis, type BarShapeProps, type TooltipContentProps } from "recharts";
 import {
   DESCRICAO_GRUPO_OUTROS,
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { formatarMoedaInteira, maiusculaInicial } from "./formato";
 
 /** Linha do gráfico + qual grupo está na base e no topo da pilha ("" = nenhum) */
-type Linha = LinhaMensalPorGrupo & { __topo: string; __base: string };
+type Linha = LinhaMensalPorGrupo & { __topo: string; __base: string; __ultimo: number };
 
 const formatarEixo = (v: number) => {
   if (v === 0) return "0";
@@ -45,7 +45,16 @@ function criarSegmento(grupoId: string) {
       `L${x + width},${y + h}`,
       "Z",
     ].join(" ");
-    return <path d={d} style={{ fill }} />;
+    return (
+      <g>
+        <path d={d} style={{ fill }} />
+        {topo && linha?.__ultimo === 1 && (
+          <text x={x + width / 2} y={y - 6} textAnchor="middle" fontSize={11} fontWeight={800} style={{ fill: "var(--foreground)" }}>
+            {formatarEixo(linha.total)}
+          </text>
+        )}
+      </g>
+    );
   };
 }
 
@@ -79,11 +88,14 @@ export function GraficoGastosMensais({
   altura = 280,
   className,
   rotuloAcessivel = "Gastos mensais por categoria",
+  cabecalho,
 }: {
   dados: LinhaMensalPorGrupo[];
   altura?: number;
   className?: string;
   rotuloAcessivel?: string;
+  /** Título ao lado do seletor Gráfico/Tabela */
+  cabecalho?: ReactNode;
 }) {
   const [modo, setModo] = useState<"grafico" | "tabela">("grafico");
   const idTabela = useId();
@@ -95,19 +107,17 @@ export function GraficoGastosMensais({
 
   const linhas = useMemo<Linha[]>(
     () =>
-      dados.map((d) => {
+      dados.map((d, i) => {
         const presentes = grupos.filter((g) => (d[g.id] as number) > 0);
-        return { ...d, __base: presentes[0]?.id ?? "", __topo: presentes.at(-1)?.id ?? "" };
+        return { ...d, __base: presentes[0]?.id ?? "", __topo: presentes.at(-1)?.id ?? "", __ultimo: i === dados.length - 1 ? 1 : 0 };
       }),
     [dados, grupos],
   );
 
   const formas = useMemo(() => Object.fromEntries(grupos.map((g) => [g.id, criarSegmento(g.id)])), [grupos]);
 
-  return (
-    <div className={className}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted" aria-label="Legenda">
+  const legenda = (
+        <ul className={cn("flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted", cabecalho ? "mt-4" : undefined)} aria-label="Legenda">
           {grupos.map((g) => (
             <li key={g.id} className="inline-flex items-center gap-1.5" title={g.id === "outros" ? DESCRICAO_GRUPO_OUTROS : undefined}>
               <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: g.cor }} />
@@ -115,6 +125,12 @@ export function GraficoGastosMensais({
             </li>
           ))}
         </ul>
+  );
+
+  return (
+    <div className={className}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        {cabecalho ?? legenda}
         <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface-2 p-0.5" role="group" aria-label="Forma de exibição">
           {(
             [
@@ -129,9 +145,9 @@ export function GraficoGastosMensais({
               aria-pressed={modo === id}
               aria-controls={id === "tabela" ? idTabela : undefined}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
-                modo === id ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground",
+                modo === id ? "bg-surface text-foreground shadow-[0_0_0_1px_var(--primary)]" : "text-muted hover:text-foreground",
               )}
             >
               <Icone className="size-3.5" aria-hidden />
@@ -140,6 +156,7 @@ export function GraficoGastosMensais({
           ))}
         </div>
       </div>
+      {cabecalho ? legenda : null}
 
       {modo === "grafico" ? (
         <div className="mt-4" role="img" aria-label={`${rotuloAcessivel}. Use o botão Tabela para ver os valores.`}>
@@ -147,7 +164,7 @@ export function GraficoGastosMensais({
             data={linhas}
             responsive
             style={{ width: "100%", height: altura }}
-            margin={{ top: 8, right: 4, bottom: 0, left: 0 }}
+            margin={{ top: 22, right: 8, bottom: 0, left: 0 }}
             barCategoryGap="30%"
           >
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
