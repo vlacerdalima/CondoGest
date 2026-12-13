@@ -37,10 +37,6 @@ export default function Inicio() {
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-10 sm:px-6">
         <div className="max-w-3xl">
-          <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-energy-soft px-3 py-1 text-sm font-medium text-energy">
-            <Zap className="size-4" aria-hidden />
-            Gestão de condomínios com foco em energia
-          </p>
           <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-5xl">
             O custo das áreas comuns, <span className="text-primary">claro e sob controle</span>.
           </h1>
