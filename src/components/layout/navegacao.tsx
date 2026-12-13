@@ -25,14 +25,13 @@ interface ItemNav {
   href: string;
   rotulo: string;
   icone: LucideIcon;
-  energia?: boolean;
   /** Rotas filhas que NÃO devem acender este item */
   exceto?: string[];
 }
 
 const PRINCIPAL: ItemNav[] = [
   { href: "/painel", rotulo: "Painel", icone: LayoutDashboard },
-  { href: "/energia", rotulo: "Energia", icone: Zap, energia: true },
+  { href: "/energia", rotulo: "Energia", icone: Zap },
   { href: "/condominios", rotulo: "Condomínios", icone: Building2 },
   { href: "/contas", rotulo: "Contas", icone: ReceiptText, exceto: ["/contas/enviar"] },
   { href: "/insights", rotulo: "Insights", icone: Lightbulb },
@@ -67,11 +66,6 @@ function ListaNav({ itens, pathname, aoNavegar }: { itens: ItemNav[]; pathname: 
             >
               <Icone className="size-[18px]" aria-hidden />
               {item.rotulo}
-              {item.energia && (
-                <span className="ml-auto rounded-full bg-energy-strong px-2.5 py-0.5 text-xs font-semibold text-[#231a00]">
-                  Foco
-                </span>
-              )}
             </Link>
           </li>
         );
