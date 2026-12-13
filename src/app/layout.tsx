@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "CondoGest — gestão de condomínios com foco em energia",
+    default: "CondoGest — gestão de condomínios",
     template: "%s · CondoGest",
   },
   description:
