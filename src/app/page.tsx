@@ -16,7 +16,7 @@ const PILARES = [
   {
     icone: BarChart3,
     titulo: "Insights para decidir",
-    texto: "Alertas de desvios, comparação entre condomínios e um resumo pronto para levar à assembleia.",
+    texto: "Alertas de desvios, comparação entre condomínios e observações práticas do que fazer para gastar menos.",
   },
   {
     icone: Upload,

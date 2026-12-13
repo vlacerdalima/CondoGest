@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronDown, ChevronRight, LineChart, MessageSquareQuote, Presentation, ReceiptText } from "lucide-react";
+import { ChevronDown, ChevronRight, ListChecks, LineChart, MessageSquareQuote, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { RecomendacaoEnergia } from "@/lib/analise/energia";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { formatarNumero } from "@/lib/formatacao";
 import { cn } from "@/lib/utils";
 import { faixaKwh, faixaMeses, faixaReais, reais } from "./formato";
@@ -56,14 +56,12 @@ function Recomendacao({
   escala,
   onAlternar,
   onSimular,
-  hrefAssembleia,
 }: {
   rec: RecomendacaoEnergia;
   aberta: boolean;
   escala: number;
   onAlternar: () => void;
   onSimular: (id: string) => void;
-  hrefAssembleia: string;
 }) {
   const anual = { min: rec.economiaMensalReais.min * 12, max: rec.economiaMensalReais.max * 12 };
   const semInvestimento = !rec.investimentoReais || rec.investimentoReais.max <= 0;
@@ -109,6 +107,13 @@ function Recomendacao({
       {aberta && (
         <div id={detalhes} className="flex flex-col gap-4 px-4 pt-1 pb-5 sm:px-6">
           <p className="max-w-[84ch] text-sm text-muted">{rec.descricao}</p>
+          <p className="flex max-w-[84ch] items-start gap-2.5 rounded-[10px] border border-primary/30 bg-primary-soft px-3.5 py-3 text-sm text-foreground">
+            <ListChecks className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <span>
+              <span className="font-bold">Próximo passo: </span>
+              {rec.decisao}
+            </span>
+          </p>
           <dl className="grid grid-cols-2 gap-3.5 rounded-[10px] bg-energy-soft p-3.5 lg:grid-cols-4">
             <Dado rotulo="Consumo (kWh)">{efeitoNoConsumo(rec)}</Dado>
             <Dado rotulo="Investimento">{semInvestimento ? "Sem investimento" : faixaReais(rec.investimentoReais!)}</Dado>
@@ -150,10 +155,6 @@ function Recomendacao({
               <LineChart aria-hidden />
               Comprovar antes/depois
             </Button>
-            <ButtonLink variante="fantasma" className="h-11" href={`${hrefAssembleia}?acao=${encodeURIComponent(rec.id)}`}>
-              <Presentation aria-hidden />
-              Levar à assembleia
-            </ButtonLink>
           </div>
         </div>
       )}
@@ -165,11 +166,9 @@ function Recomendacao({
 export function ListaRecomendacoes({
   recomendacoes,
   onSimular,
-  hrefAssembleia,
 }: {
   recomendacoes: RecomendacaoEnergia[];
   onSimular: (id: string) => void;
-  hrefAssembleia: string;
 }) {
   // undefined = ainda não mexeu: a primeira fica aberta; null = todas fechadas
   const [escolhida, setEscolhida] = useState<string | null>();
@@ -196,7 +195,6 @@ export function ListaRecomendacoes({
             aberta={r.id === abertaId}
             onAlternar={() => setEscolhida(r.id === abertaId ? null : r.id)}
             onSimular={onSimular}
-            hrefAssembleia={hrefAssembleia}
           />
         ))}
       </ul>

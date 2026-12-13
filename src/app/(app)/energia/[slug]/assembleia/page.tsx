@@ -12,7 +12,11 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/energia/[slug]/assembleia">): Promise<Metadata> {
   const { slug } = await params;
   const condominio = obterCondominio(slug);
-  return { title: condominio ? `Assembleia · ${condominio.nome}` : "Assembleia" };
+  return {
+    title: condominio ? `Assembleia · ${condominio.nome}` : "Assembleia",
+    // Recurso escondido: fora do escopo atual, sem links na interface (acesso só pela URL)
+    robots: { index: false, follow: false },
+  };
 }
 
 async function Conteudo({ params }: Pick<PageProps<"/energia/[slug]/assembleia">, "params">) {

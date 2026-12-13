@@ -10,7 +10,6 @@ import {
   Info,
   Lightbulb,
   PlugZap,
-  Presentation,
   Receipt,
   Scale,
   Upload,
@@ -64,6 +63,7 @@ import {
   type LinhaConsumo,
   type LinhaEmpilhada,
 } from "./graficos-energia";
+import { montarObservacoes, Observacoes } from "./observacoes";
 import { ImpactoBandeiras, PontaForaPonta, SeloBandeira } from "./secoes-energia";
 
 /* ------------------------------------------------------------------ */
@@ -568,14 +568,22 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
   };
 
   const historico = analise.serie.filter((p) => p.kwh > 0);
-  const hrefAssembleia = `/energia/${condominio.slug}/assembleia`;
   const temContrato = ucsA4.length > 0 || ucsLivre.length > 0 || bandeirasSel.temCativo;
+  const observacoes = montarObservacoes({
+    ucs: ucsSel,
+    ponto: kpis?.ponto,
+    variacaoBase: kpis?.variacaoBase,
+    variacaoCusto: kpis?.variacaoCusto,
+    custoMedio: kpis?.custoMedio,
+    bandeiras: bandeirasSel,
+  });
   const atalhos = [
-    ...(kpis ? [{ id: "resumo", rotulo: "Resumo" }] : []),
+    ...(observacoes.length ? [{ id: "observacoes", rotulo: "O que observamos" }] : []),
+    { id: "recomendacoes", rotulo: "O que fazer" },
+    ...(kpis ? [{ id: "resumo", rotulo: "Números do mês" }] : []),
     { id: "consumo", rotulo: "Consumo e custo" },
     ...(temContrato ? [{ id: "contrato", rotulo: "Contrato e tarifa" }] : []),
-    { id: "recomendacoes", rotulo: "Recomendações" },
-    ...(analise.recomendacoes.length ? [{ id: "comprovacao", rotulo: "Comprovação" }] : []),
+    ...(analise.recomendacoes.length ? [{ id: "comprovacao", rotulo: "Funcionou?" }] : []),
     { id: "glossario", rotulo: "Glossário" },
   ];
 
@@ -600,9 +608,9 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
               {ocupadasHoje ? `, ${formatarNumero(ocupadasHoje)} ocupadas` : ""}. {condominio.bairro}, {condominio.cidade}/{condominio.uf}
             </p>
           </div>
-          <ButtonLink href={hrefAssembleia} variante="energia" className="h-11 w-full sm:w-auto">
-            <Presentation aria-hidden />
-            Preparar fala para assembleia
+          <ButtonLink href="/contas/enviar" variante="contorno" className="h-11 w-full sm:w-auto">
+            <Upload aria-hidden />
+            Enviar conta nova
           </ButtonLink>
         </div>
         {/* Situação dos dados */}
@@ -683,9 +691,57 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
             </nav>
           </div>
 
+          {observacoes.length > 0 && (
+            <Bloco
+              id="observacoes"
+              titulo="O que observamos"
+              descricao="Os pontos que mais pesam (ou aliviam) a conta de energia, em linguagem direta, com o caminho para resolver."
+            >
+              <Observacoes observacoes={observacoes} />
+            </Bloco>
+          )}
+
+          {/* Recomendações */}
+          <section id="recomendacoes" className={cn("flex flex-col gap-4", ALVO)} aria-labelledby="titulo-recomendacoes">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div>
+                <h2 id="titulo-recomendacoes" className="text-[1.375rem] font-extrabold tracking-[-0.015em] text-foreground sm:text-2xl">
+                  O que fazer para gastar menos
+                </h2>
+                <p className="max-w-[68ch] text-sm text-muted">
+                  Ações práticas, da mais vantajosa para a menos (economia, esforço e retorno). Cada uma traz o próximo passo, a
+                  faixa de economia e a conta por trás do número.
+                </p>
+              </div>
+              {recomendacoes.length > 0 && (
+                <p className="flex flex-col sm:items-end">
+                  <span className="text-xs text-muted">Somando todas</span>
+                  <strong className="text-xl text-foreground">{faixaReais(potencialSel)}/mês</strong>
+                </p>
+              )}
+            </div>
+            {recomendacoes.length ? (
+              <>
+                <ListaRecomendacoes recomendacoes={recomendacoes} onSimular={selecionarParaComprovar} />
+                {recomendacoes.length > 1 && (
+                  <p className="max-w-[110ch] text-xs text-muted">
+                    A soma é simples: ações sobre a mesma conta podem se sobrepor (por exemplo, LED reduz o kWh sobre o qual a assinatura dá
+                    desconto). Por isso a recomendação é fazer uma de cada vez e medir.
+                  </p>
+                )}
+              </>
+            ) : (
+              <EmptyState
+                icone={<Lightbulb />}
+                titulo="Nenhuma ação com economia relevante nesta conta"
+                descricao="Com os dados atuais não encontramos desperdício que valha a pena. Continue enviando as contas: a análise roda a cada mês."
+              />
+            )}
+          </section>
+
           {/* KPIs */}
           {kpis && (
-            <section id="resumo" aria-label="Resumo" className={ALVO}>
+            <section id="resumo" aria-label="Números do mês" className={ALVO}>
               <div className="grid grid-cols-2 gap-px rounded-xl border border-border bg-border lg:grid-cols-4">
                 <Indicador
                   className={cn("rounded-tl-[11px] bg-energy-soft", !mesA4 && "lg:rounded-bl-[11px]")}
@@ -854,43 +910,6 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
             </Bloco>
           )}
 
-          {/* Recomendações */}
-          <section id="recomendacoes" className={cn("flex flex-col gap-4", ALVO)} aria-labelledby="titulo-recomendacoes">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-              <div>
-                <h2 id="titulo-recomendacoes" className="text-[1.375rem] font-extrabold tracking-[-0.015em] text-foreground sm:text-2xl">
-                  Recomendações com número
-                </h2>
-                <p className="max-w-[68ch] text-sm text-muted">
-                  Ordenadas por prioridade (economia, esforço e retorno). Faixas mín–máx com as premissas abertas.
-                </p>
-              </div>
-              {recomendacoes.length > 0 && (
-                <p className="flex flex-col sm:items-end">
-                  <span className="text-xs text-muted">Soma</span>
-                  <strong className="text-xl text-foreground">{faixaReais(potencialSel)}/mês</strong>
-                </p>
-              )}
-            </div>
-            {recomendacoes.length ? (
-              <>
-                <ListaRecomendacoes recomendacoes={recomendacoes} onSimular={selecionarParaComprovar} hrefAssembleia={hrefAssembleia} />
-                {recomendacoes.length > 1 && (
-                  <p className="max-w-[110ch] text-xs text-muted">
-                    A soma é simples: ações sobre a mesma conta podem se sobrepor (por exemplo, LED reduz o kWh sobre o qual a assinatura dá
-                    desconto). Por isso a recomendação é fazer uma de cada vez e medir.
-                  </p>
-                )}
-              </>
-            ) : (
-              <EmptyState
-                icone={<Lightbulb />}
-                titulo="Nenhuma ação com economia relevante nesta conta"
-                descricao="Com os dados atuais não encontramos desperdício que valha a pena. Continue enviando as contas: a análise roda a cada mês."
-              />
-            )}
-          </section>
-
           {/* Comprovação */}
           {analise.recomendacoes.length > 0 && (
             <Comprovacao
@@ -904,20 +923,6 @@ export function EnergiaCondominio({ condominioId }: { condominioId: string }) {
           )}
 
           <div className="flex flex-col gap-4">
-            {/* Assembleia */}
-            <div className="flex flex-col items-start gap-4 rounded-xl bg-energy-soft p-4 sm:flex-row sm:items-center sm:p-6">
-              <Presentation className="size-7 shrink-0 text-energy" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-extrabold text-foreground">Levar para a assembleia</p>
-                <p className="text-sm text-muted">
-                  Roteiro de 3 minutos (o problema, o número e a decisão que pedimos) e um slide de apoio, prontos para imprimir.
-                </p>
-              </div>
-              <ButtonLink href={hrefAssembleia} variante="energia" className="h-11 w-full sm:w-auto">
-                Preparar fala para assembleia
-              </ButtonLink>
-            </div>
-
             <div id="glossario" className={ALVO}>
               <CardGlossario
                 termos={[
